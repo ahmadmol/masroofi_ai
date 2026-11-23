@@ -1,0 +1,20 @@
+import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return android;
+    }
+    throw UnsupportedError('Firebase is only configured for Android.');
+  }
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'replace-with-android-api-key',
+    appId: 'replace-with-android-app-id',
+    messagingSenderId: 'replace-with-messaging-sender-id',
+    projectId: 'replace-with-project-id',
+    storageBucket: 'replace-with-storage-bucket',
+  );
+}
