@@ -1,0 +1,297 @@
+{
+  "eventCount": 12,
+  "primaryAccountId": "cash",
+  "totals": {
+    "cashBalance": 1160000,
+    "netWealth": 1220000,
+    "income": 300000,
+    "expenses": 180000,
+    "receivables": 60000,
+    "payables": 0
+  },
+  "accounts": {
+    "cash": {
+      "type": "cash",
+      "openingBalance": 1000000,
+      "balance": 870000,
+      "movement": -130000
+    },
+    "wallet": {
+      "type": "wallet",
+      "openingBalance": 100000,
+      "balance": 290000,
+      "movement": 190000
+    }
+  },
+  "transactions": {
+    "income": {
+      "type": "income",
+      "amount": 300000,
+      "account": "cash",
+      "destination": null,
+      "category": null,
+      "revision": 1,
+      "deleted": false,
+      "source": "manual",
+      "era": "unknown",
+      "originalAmount": null,
+      "conversionRule": "syp-2026-100-to-1"
+    },
+    "commute": {
+      "type": "expense",
+      "amount": 180000,
+      "account": "cash",
+      "destination": null,
+      "category": "transport",
+      "revision": 2,
+      "deleted": false,
+      "source": "manual",
+      "era": "unknown",
+      "originalAmount": null,
+      "conversionRule": "syp-2026-100-to-1"
+    },
+    "internal": {
+      "type": "transfer",
+      "amount": 150000,
+      "account": "cash",
+      "destination": "wallet",
+      "category": null,
+      "revision": 1,
+      "deleted": false,
+      "source": "manual",
+      "era": "unknown",
+      "originalAmount": null,
+      "conversionRule": "syp-2026-100-to-1"
+    }
+  },
+  "debts": {
+    "loan": {
+      "type": "lend",
+      "account": "cash",
+      "status": "partiallySettled",
+      "outstanding": 60000,
+      "payments": {
+        "partial": {
+          "account": "wallet",
+          "amount": 40000
+        }
+      }
+    }
+  },
+  "categories": {
+    "transport": {
+      "name": "مواصلات تجريبية",
+      "archived": false,
+      "selectable": true
+    }
+  },
+  "budgetsByMonth": {
+    "2026-06": {
+      "transport": {
+        "limit": 250000,
+        "spent": 180000,
+        "remaining": 70000,
+        "nearLimit": false,
+        "exceeded": false
+      }
+    }
+  },
+  "reportsByMonth": {
+    "2026-06": {
+      "income": 300000,
+      "expenses": 180000,
+      "net": 120000,
+      "movementCount": 2,
+      "expensesByCategory": {
+        "transport": 180000
+      }
+    }
+  },
+  "obligations": {},
+  "checkpoints": {
+    "4": {
+      "balances": {
+        "cash": 1000000,
+        "wallet": 100000
+      },
+      "totals": {
+        "cashBalance": 1100000,
+        "netWealth": 1100000,
+        "income": 0,
+        "expenses": 0,
+        "receivables": 0,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 0,
+          "remaining": 250000,
+          "nearLimit": false,
+          "exceeded": false
+        }
+      }
+    },
+    "5": {
+      "balances": {
+        "cash": 1300000,
+        "wallet": 100000
+      },
+      "totals": {
+        "cashBalance": 1400000,
+        "netWealth": 1400000,
+        "income": 300000,
+        "expenses": 0,
+        "receivables": 0,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 0,
+          "remaining": 250000,
+          "nearLimit": false,
+          "exceeded": false
+        }
+      }
+    },
+    "6": {
+      "balances": {
+        "cash": 1100000,
+        "wallet": 100000
+      },
+      "totals": {
+        "cashBalance": 1200000,
+        "netWealth": 1200000,
+        "income": 300000,
+        "expenses": 200000,
+        "receivables": 0,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 200000,
+          "remaining": 50000,
+          "nearLimit": true,
+          "exceeded": false
+        }
+      }
+    },
+    "7": {
+      "balances": {
+        "cash": 950000,
+        "wallet": 250000
+      },
+      "totals": {
+        "cashBalance": 1200000,
+        "netWealth": 1200000,
+        "income": 300000,
+        "expenses": 200000,
+        "receivables": 0,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 200000,
+          "remaining": 50000,
+          "nearLimit": true,
+          "exceeded": false
+        }
+      }
+    },
+    "8": {
+      "balances": {
+        "cash": 850000,
+        "wallet": 250000
+      },
+      "totals": {
+        "cashBalance": 1100000,
+        "netWealth": 1200000,
+        "income": 300000,
+        "expenses": 200000,
+        "receivables": 100000,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 200000,
+          "remaining": 50000,
+          "nearLimit": true,
+          "exceeded": false
+        }
+      }
+    },
+    "9": {
+      "balances": {
+        "cash": 850000,
+        "wallet": 290000
+      },
+      "totals": {
+        "cashBalance": 1140000,
+        "netWealth": 1200000,
+        "income": 300000,
+        "expenses": 200000,
+        "receivables": 60000,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 200000,
+          "remaining": 50000,
+          "nearLimit": true,
+          "exceeded": false
+        }
+      }
+    },
+    "10": {
+      "balances": {
+        "cash": 870000,
+        "wallet": 290000
+      },
+      "totals": {
+        "cashBalance": 1160000,
+        "netWealth": 1220000,
+        "income": 300000,
+        "expenses": 180000,
+        "receivables": 60000,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 180000,
+          "remaining": 70000,
+          "nearLimit": false,
+          "exceeded": false
+        }
+      }
+    },
+    "11": {
+      "balances": {
+        "cash": 1050000,
+        "wallet": 290000
+      },
+      "totals": {
+        "cashBalance": 1340000,
+        "netWealth": 1400000,
+        "income": 300000,
+        "expenses": 0,
+        "receivables": 60000,
+        "payables": 0
+      },
+      "budget": {
+        "transport": {
+          "limit": 250000,
+          "spent": 0,
+          "remaining": 250000,
+          "nearLimit": false,
+          "exceeded": false
+        }
+      }
+    }
+  }
+}

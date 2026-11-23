@@ -1,0 +1,183 @@
+{
+  "eventCount": 16,
+  "primaryAccountId": "cash",
+  "totals": {
+    "cashBalance": null,
+    "netWealth": null,
+    "income": 10000,
+    "expenses": 21000,
+    "receivables": 6000,
+    "payables": 12000
+  },
+  "accounts": {
+    "cash": {
+      "type": "cash",
+      "openingBalance": 100000,
+      "balance": 76000,
+      "movement": -24000
+    },
+    "unknown": {
+      "type": "cash",
+      "openingBalance": null,
+      "balance": null,
+      "movement": 10000
+    }
+  },
+  "transactions": {
+    "spoken-old": {
+      "type": "expense",
+      "amount": 5000,
+      "account": "cash",
+      "destination": null,
+      "category": "food",
+      "revision": 1,
+      "deleted": false,
+      "source": "voice",
+      "era": "old",
+      "originalAmount": "خمسة آلاف قديمة",
+      "conversionRule": "syp-2026-100-to-1"
+    },
+    "legacy-expense": {
+      "type": "expense",
+      "amount": 16000,
+      "account": "cash",
+      "destination": null,
+      "category": "food",
+      "revision": 1,
+      "deleted": false,
+      "source": "manual",
+      "era": "unknown",
+      "originalAmount": null,
+      "conversionRule": "syp-2026-100-to-1"
+    },
+    "legacy-income": {
+      "type": "income",
+      "amount": 10000,
+      "account": "unknown",
+      "destination": null,
+      "category": null,
+      "revision": 1,
+      "deleted": false,
+      "source": "manual",
+      "era": "unknown",
+      "originalAmount": null,
+      "conversionRule": "syp-2026-100-to-1"
+    }
+  },
+  "debts": {
+    "payable": {
+      "type": "borrow",
+      "account": null,
+      "status": "partiallySettled",
+      "outstanding": 12000,
+      "payments": {
+        "repaid-cash": {
+          "account": "cash",
+          "amount": 3000
+        }
+      }
+    },
+    "receivable": {
+      "type": "lend",
+      "account": null,
+      "status": "partiallySettled",
+      "outstanding": 6000,
+      "payments": {
+        "received-no-account": {
+          "account": null,
+          "amount": 1000
+        }
+      }
+    }
+  },
+  "categories": {
+    "food": {
+      "name": "طعام تجريبي",
+      "archived": true,
+      "selectable": false
+    }
+  },
+  "budgetsByMonth": {
+    "2026-01": {
+      "food": {
+        "limit": 10000,
+        "spent": 5000,
+        "remaining": 5000,
+        "nearLimit": false,
+        "exceeded": false
+      }
+    },
+    "2026-02": {
+      "food": {
+        "limit": 20000,
+        "spent": 16000,
+        "remaining": 4000,
+        "nearLimit": true,
+        "exceeded": false
+      }
+    },
+    "2026-03": {
+      "food": null
+    }
+  },
+  "reportsByMonth": {
+    "2026-01": {
+      "income": 0,
+      "expenses": 5000,
+      "net": -5000,
+      "movementCount": 1,
+      "expensesByCategory": {
+        "food": 5000
+      }
+    },
+    "2026-02": {
+      "income": 10000,
+      "expenses": 16000,
+      "net": -6000,
+      "movementCount": 2,
+      "expensesByCategory": {
+        "food": 16000
+      }
+    },
+    "2026-03": {
+      "income": 0,
+      "expenses": 0,
+      "net": 0,
+      "movementCount": 0,
+      "expensesByCategory": {}
+    }
+  },
+  "obligations": {
+    "yearly": {
+      "frequency": "yearly",
+      "amount": 51000,
+      "dueDay": 1,
+      "paidByMonth": [
+        true,
+        false,
+        false
+      ]
+    },
+    "weekly": {
+      "frequency": "weekly",
+      "amount": 6200,
+      "dueDay": 3,
+      "paidByMonth": [
+        false,
+        true,
+        false
+      ]
+    },
+    "monthly": {
+      "frequency": "monthly",
+      "amount": 21000,
+      "dueDay": 15,
+      "paidByMonth": [
+        false,
+        false,
+        false
+      ]
+    }
+  },
+  "checkpoints": {}
+}
