@@ -1,5 +1,13 @@
 # مصروفي AI — Masroofi AI
 
+> **English summary** — Masroofi AI is an offline-first personal finance app for the Syrian market, built with Flutter.
+> It covers accounts, transactions, budgets, debts, obligations and reports, with Arabic voice entry using on-device
+> speech recognition (sherpa-onnx), integer-based money handling for the new Syrian pound, encrypted backup and restore,
+> and a tamper-evident local event log.
+>
+> **Stack:** Flutter · Dart · Riverpod 3 · go_router · Clean Architecture (domain / data / presentation) · Firebase Messaging · 66 test files.
+> **Status:** under active development.
+
 تطبيق إدارة مالية ومصاريف شخصية ذكي موجه للسوق السوري، مبني بالكامل باستخدام Flutter بنمط Clean Architecture وتخزين محلي آمن ومحمي بدون قواعد بيانات تقليدية أو خوادم وسيطة، ومعالجة دقيقة للعملة السورية وفق المرسوم التشريعي رقم 293 لعام 2025.
 
 يستخدم الإصدار ‎1.0.0+13 الليرة السورية الجديدة ويضيف الإدخال بجملة مع مراجعة قبل الحفظ. يجمع [تقرير الإصدار](docs/PRODUCT_UPGRADE_1_0_0_13.md) نتائج الاختبارات وقياس الصوت على الهاتف وملفات التسليم.
