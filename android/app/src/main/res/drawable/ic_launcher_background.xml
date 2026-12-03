@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- خلفية أيقونة مصروفي التكيفية: تدرج زمردي (يطابق MasroofiLogoPainter). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:startColor="#FF17A386"
+        android:centerColor="#FF0B4A3D"
+        android:endColor="#FF05241E"
+        android:type="linear" />
+</shape>

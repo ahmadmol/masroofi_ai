@@ -10,6 +10,7 @@ import '../ledger/ledger_projection.dart';
 import '../ledger/ledger_read_model_provider.dart';
 import 'notification_item.dart';
 import 'push_notification_adapter.dart';
+import 'transaction_alerts_service.dart';
 
 /// مزود مهايئ الإشعارات السحابية (Push Notification Adapter)
 final pushNotificationAdapterProvider = Provider<PushNotificationAdapter>((
@@ -99,11 +100,12 @@ final activeNotificationsProvider = Provider<List<NotificationItem>>((ref) {
   );
 
   final pushList = ref.watch(receivedPushNotificationsProvider);
-  if (pushList.isEmpty) {
+  final txAlerts = ref.watch(transactionAlertsProvider);
+  if (pushList.isEmpty && txAlerts.isEmpty) {
     return localList;
   }
 
-  final combined = [...pushList, ...localList];
+  final combined = [...txAlerts, ...pushList, ...localList];
   combined.sort((a, b) => b.createdAtUtc.compareTo(a.createdAtUtc));
   return combined;
 });

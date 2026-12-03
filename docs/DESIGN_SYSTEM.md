@@ -1,57 +1,48 @@
-# Masroofi AI — Design System Document (Script 01)
+# نظام تصميم «مصروفي» — Masroofi Design System
 
-## 1. Overview
-نظام تصميم **مصروفي (Masroofi AI)** مبني على أسس **Material Design 3** مدعوماً بلمسات عصرية مستوحاة من **Liquid Glass** (الأسطح الزجاجية شبه الشفافة ذات الانعكاس والضبابية الخفيفة)، مع مراعاة كاملة لثقافة المستخدم السوري وتفضيلات اللغة العربية واتجاه النص (RTL).
+Masroofi's design language merges two of the author's apps:
 
----
+| From **Ihsan (Zad)** — Kotlin/Compose | From **School** — Flutter |
+| --- | --- |
+| Deep emerald hero `#073028`, gold accents `#C4A568 / #E4C78E` | 1px hairline borders instead of heavy elevation |
+| Warm cream canvas `#F7F5EF`, charcoal dark mode `#0F1213 / #181C1E` | 3-stop gradient on hero + primary buttons, brand glow shadow |
+| Liquid-glass recipe: white sheen 0.10→0.02 + alpha border | Floating pill bottom navigation with capsule highlight |
+| Tinted icon containers (accent @ 0.10 / 0.16 dark) | Soft-fill status badges, heavy (w700) money figures |
+| Geometric halo/ring + 8-point star ornament | Cairo font, entrance fade+slide 360ms easeOutCubic, reduce-motion aware |
 
-## 2. Design Tokens
+## Tokens — `lib/core/design_system/tokens/`
 
-### 2.1 Colors (`AppColors`)
-- **Primary / Emerald Accent**:
-  - Light: `#0D9488` (Teal 600)
-  - Dark: `#14B8A6` (Teal 500)
-- **Backgrounds**:
-  - Light: `#F8FAFC` (Slate 50)
-  - Dark: `#0B132B` (Deep Navy / Midnight)
-- **Surfaces**:
-  - Light Card: `#FFFFFF` مع حدود ناعمة `#E2E8F0`
-  - Dark Card: `#131D3B` مع حدود `#223154`
-- **Liquid Glass**:
-  - Light Surface: `rgba(255, 255, 255, 0.72)` مع حدود `rgba(255, 255, 255, 0.45)`
-  - Dark Surface: `rgba(19, 29, 59, 0.70)` مع حدود `rgba(255, 255, 255, 0.12)`
-- **Financial Status Colors**:
-  - Income (أخضر زمردي): Light `#10B981` / Dark `#34D399`
-  - Expense (أحمر مرجاني دافئ): Light `#EF4444` / Dark `#F87171`
-  - Debts / Warning: `#EAB308` (Amber)
+- `app_colors.dart` — brand (`brandDeep`, `brand`, `brand400`, `mint`, `gold*`) + light/dark `ColorScheme` with **flat containers** (no seed tint).
+- `finance_colors.dart` — `ThemeExtension` → `context.finance`: `income/expense/transfer/warning/gold` + `*Soft`, `textMuted`, `textFaint`, `surfaceMint`, `surfaceWarm`, `heroGradient`, `brandGradient`, `glassFill/glassBorder`, `cardShadow`.
+- `app_typography.dart` — Cairo (bundled in `assets/fonts`, OFL), scale 11→44, `moneyHero` (32/w700, tabular), `moneyStat`, `eyebrow`.
+- `app_spacing.dart` (4…48), `app_radius.dart` (8/12/16/20/24/28/pill), `app_shadows.dart` (`card`, `raised`, `hero`, `glow(color)`, `navigation`), `app_motion.dart` (`fast 160`, `normal 240`, `slow/entrance 360`, `stagger 45`, `AppMotion.reduced(context)`).
 
-### 2.2 Typography (`AppTypography`)
-- الخط الأساسي: خط **Cairo** المريح والمقروء في كافة الأحجام.
-- نمط الأرقام: دعم عرض الأرقام المغربية والمشرقية بدقة واتساق، مع مراعاة ثبات ارتفاع الأسطر وعدم قص الحروف الصاعدة والهابطة في اللغة العربية.
+Radii in practice: inputs 12 · cards 20 · hero 28 · sheets 32 · chips pill.
 
-### 2.3 Spacing & Radius
-- **Spacing**: مقياس مضاعفات الـ 4 والـ 8 (s4, s8, s12, s16, s20, s24, s32, s40, s48).
-- **Radius**: حواف مستديرة عصرية (r8, r12, r16, r20, r24, r28, rPill).
+## Components — `lib/core/design_system/components/`
 
----
+| Component | Use |
+| --- | --- |
+| `AppCard` | Every content card (surface, 1px border, faint shadow, radius 20, optional `onTap`/`gradient`). |
+| `AppBalanceCard` | Emerald hero with pattern, gold eyebrow, big balance, month income/expense split. |
+| `GlassSurface` | Frosted overlay (voice card, floating panels). Falls back to opaque when reduce-motion. |
+| `AppNavigationBar` + `VoiceOrbButton` | Floating pill nav, central emerald orb with gold ring + pulse. |
+| `AppButton.filled/tonal/outlined/text/danger` | `filled` = gradient + glow. |
+| `AppIconTile` | Tinted icon box/circle. |
+| `AppSectionHeader` | Section title + subtitle + "عرض الكل". |
+| `AppStatusBadge(tone:)` | Soft pill badges: neutral/brand/income/expense/transfer/warning/gold. |
+| `AppProgressBar` | Budget bars; turns warning ≥85%, expense ≥100%. |
+| `FadeSlideIn(index:)` | Staggered entrance for list items. |
+| `HeroPatternPainter` | Rings + halo + gold star ornament. |
+| `AmountText` | Money with RTL-safe direction and income/expense colouring. |
+| `AppEmptyState`, `AppErrorState`, `AppLoadingState`, `AppBottomSheet`, `FinanceMetricCard`, `SettingsTiles` | Standard states & sheets. |
 
-## 3. UI Components
+## Rules
 
-| Component | Responsibility | Special Features |
-|---|---|---|
-| `GlassSurface` | أسطح زجاجية تفاعلية | تستخدم `BackdropFilter`، وتتعطل تلقائياً في نمط تقليل الحركة |
-| `AppCard` | بطاقة محتوى أساسية | مبنية على `Material 3` لتجنب تعارضات Ink splashes مع هوامش وحواف متسقة |
-| `AppNavigationBar` | شريط التنقل السفلي المطور | سطح زجاجي يطفو فوق المحتوى، مع زر صوت بارز في المنتصف |
-| `AmountText` | عرض المبالغ المالية | يضمن ترتيب RTL الصحيح، ويلون الأرقام وفق طبيعة الحركة (دخل/مصروف/حيادي) |
-| `AppBalanceCard` | بطاقة الرصيد الرئيسي | تدرج لوني هادئ يعرض صافي الأموال والعملة المختارة وحالة فارغة صادقة |
-| `FinanceMetricCard` | كروت المؤشرات السريعة | تعرض ملخصات اليوم والشهر دون بيانات وهمية |
-| `AppButton` | أزرار التطبيق التفاعلية | تدعم أنواع (filled, tonal, outlined, text) ومقاس نقر لا يقل عن 48dp |
-| `AppEmptyState` | الحالات الفارغة الصادقة | إيضاح حالة الميزة وخارطة طريق المراحل القادمة |
-| `VoiceInfoSheet` | النافذة التوضيحية للصوت | تشرح ميزة تسجيل المصاريف بالعامية السورية المجدولة للمرحلة 3 |
-
----
-
-## 4. Accessibility & Responsiveness
-- **اتجاه النص**: التطبيق يعمل بالكامل باتجاه اليمين لليسار (`TextDirection.rtl`).
-- **تقليل الحركة (Reduced Motion)**: خيار تفاعلي في الإعدادات يعطل ضبابية الزجاج والأنيميشن تلقائياً للأجهزة الضعيفة أو حسب رغبة المستخدم.
-- **تكبير الخط (Text Scaling)**: تم اختبار كافة الكروت وشريط التنقل تحت نسب تكبير 1.5x وشاشات ضيقة (360dp) مع منع أي Flex Overflow.
+1. Never hard-code colours in features — use `Theme.of(context).colorScheme` or `context.finance`.
+2. Money: always `AmountText`/`MoneyFormatter`; figures w700, tabular.
+3. Depth = border + faint shadow. Gradients only for the hero, primary CTA and voice orb.
+4. Icons sit in `AppIconTile`; badges are soft-fill, never solid.
+5. Pages: horizontal padding 16, section gap 16–20, bottom padding ≥ 120 (floating nav).
+6. Respect `AppMotion.reduced(context)`; entrance animations via `FadeSlideIn`.
+7. Arabic first: RTL, letter-spacing 0, `EdgeInsetsDirectional`/`AlignmentDirectional`.

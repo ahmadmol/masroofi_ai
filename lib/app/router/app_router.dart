@@ -1,8 +1,7 @@
-import '../../features/voice_capture/presentation/voice_drafts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/design_system/components/app_navigation_bar.dart';
+import '../app_shell.dart';
 import '../../features/accounts/presentation/accounts_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -10,8 +9,8 @@ import '../../features/reports/presentation/reports_screen.dart';
 import '../../features/settings/presentation/settings_controller.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transactions_screen.dart';
-import '../../features/voice_capture/presentation/voice_capture_screen.dart';
-import '../../features/voice_capture/presentation/voice_capture_sheet.dart';
+
+
 import '../../features/debts/presentation/debt_details_screen.dart';
 import 'route_names.dart';
 
@@ -69,7 +68,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RouteNames.voiceCapture,
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => const VoiceCaptureScreen(),
+        builder: (context, state) =>
+            VoiceRouteLauncher(rootKey: _rootNavigatorKey),
       ),
 
       // تفاصيل الدين وسجل سداده (Script 04)
@@ -82,27 +82,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       // شاشات الفروع الأربعة مع شريط التنقل السفلي الدائم
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return Scaffold(
-            body: Consumer(
-              builder: (context, ref, child) {
-                ref.watch(voiceDraftsProvider);
-                return child!;
-              },
-              child: navigationShell,
-            ),
-            bottomNavigationBar: AppNavigationBar(
-              currentIndex: navigationShell.currentIndex,
-              onTabSelected: (index) {
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
-              onVoiceTap: () => showVoiceCaptureSheet(context),
-            ),
-          );
-        },
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
         branches: [
           // 0: الرئيسية
           StatefulShellBranch(

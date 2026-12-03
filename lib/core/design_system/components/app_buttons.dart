@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
+import '../tokens/app_colors.dart';
+import '../tokens/app_shadows.dart';
+import '../tokens/finance_colors.dart';
 
 enum _AppButtonVariant { filled, tonal, outlined, text, danger }
 
@@ -63,7 +66,7 @@ class AppButton extends StatelessWidget {
     this.isLoading = false,
     this.isFullWidth = false,
     this.height = 52.0,
-    this.backgroundColor = const Color(0xFFDC2626),
+    this.backgroundColor,
     this.foregroundColor = Colors.white,
   }) : _variant = _AppButtonVariant.danger;
 
@@ -90,8 +93,9 @@ class AppButton extends StatelessWidget {
               strokeWidth: 2.5,
               valueColor: AlwaysStoppedAnimation<Color>(
                 foregroundColor ??
-                    (_variant == _AppButtonVariant.filled
-                        ? theme.colorScheme.onPrimary
+                    (_variant == _AppButtonVariant.filled ||
+                            _variant == _AppButtonVariant.danger
+                        ? Colors.white
                         : theme.colorScheme.primary),
               ),
             ),
@@ -121,6 +125,14 @@ class AppButton extends StatelessWidget {
 
     Widget button;
     switch (_variant) {
+      case _AppButtonVariant.filled when backgroundColor == null:
+        button = _GradientFilledButton(
+          onPressed: isEnabled ? onPressed : null,
+          height: height,
+          isFullWidth: isFullWidth,
+          child: childWidget,
+        );
+        break;
       case _AppButtonVariant.filled:
         button = FilledButton(
           onPressed: isEnabled ? onPressed : null,
@@ -179,7 +191,7 @@ class AppButton extends StatelessWidget {
         button = FilledButton(
           onPressed: isEnabled ? onPressed : null,
           style: FilledButton.styleFrom(
-            backgroundColor: backgroundColor ?? const Color(0xFFDC2626),
+            backgroundColor: backgroundColor ?? theme.colorScheme.error,
             foregroundColor: foregroundColor ?? Colors.white,
             minimumSize: Size(isFullWidth ? double.infinity : 64, height),
             shape: shape,
@@ -195,6 +207,64 @@ class AppButton extends StatelessWidget {
       child: isFullWidth
           ? SizedBox(width: double.infinity, child: button)
           : button,
+    );
+  }
+}
+
+/// زر رئيسي بتدرج زمردي ثلاثي وتوهج خفيف (نمط المدرسة بألوان إحسان).
+class _GradientFilledButton extends StatelessWidget {
+  const _GradientFilledButton({
+    required this.onPressed,
+    required this.height,
+    required this.isFullWidth,
+    required this.child,
+  });
+
+  final VoidCallback? onPressed;
+  final double height;
+  final bool isFullWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    const radius = AppRadius.br16;
+    return AnimatedOpacity(
+      opacity: enabled ? 1 : 0.45,
+      duration: const Duration(milliseconds: 180),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: context.finance.brandGradient,
+          borderRadius: radius,
+          boxShadow: enabled ? AppShadows.glow(AppColors.brand) : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: radius,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: height,
+                minWidth: isFullWidth ? double.infinity : 64,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
+                child: Center(
+                  widthFactor: isFullWidth ? null : 1,
+                  child: IconTheme.merge(
+                    data: const IconThemeData(color: Colors.white),
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(color: Colors.white),
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

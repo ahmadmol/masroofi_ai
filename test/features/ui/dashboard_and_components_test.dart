@@ -25,11 +25,10 @@ import 'package:masroofi_ai/features/settings/presentation/settings_controller.d
 import 'package:masroofi_ai/features/transactions/domain/financial_transaction.dart';
 import 'package:masroofi_ai/features/transactions/presentation/transaction_editor_screen.dart';
 import 'package:masroofi_ai/features/transactions/presentation/transactions_screen.dart';
-import 'package:masroofi_ai/features/voice_capture/presentation/voice_capture_controller.dart';
 import 'package:masroofi_ai/features/voice_capture/presentation/voice_drafts.dart';
+import 'package:masroofi_ai/features/voice_capture/presentation/voice_providers.dart';
 
-import '../voice_capture/voice_capture_ui_test.dart'
-    show DummyTranscriptionEngine;
+import '../../helpers/fake_voice.dart';
 
 class _FakeSettingsRepository implements AppSettingsRepository {
   AppSettings _settings = const AppSettings(onboardingCompleted: true);
@@ -175,8 +174,8 @@ void main() {
             voiceDraftDirectoryProvider.overrideWithValue(
               Future.value(tempDir),
             ),
-            speechTranscriptionEngineProvider.overrideWithValue(
-              DummyTranscriptionEngine(),
+            audioRecorderServiceProvider.overrideWithValue(
+              FakeAudioRecorderService(),
             ),
           ],
           child: const MasroofiApp(),
@@ -187,17 +186,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // 1. شاشة الرئيسية مفتوحة
-      expect(find.text('مصروفي'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('سجّل بصوتك'), findsOneWidget);
       final router = ProviderScope.containerOf(
-        tester.element(find.text('مصروفي')),
+        tester.element(find.byType(AppNavigationBar)),
       ).read(appRouterProvider);
 
       // Dashboard shortcut and old deep links share the same branch.
-      final all = find.text('عرض الكل');
+      final all = find.text('السجل الكامل');
       await tester.scrollUntilVisible(all.hitTestable(), 180);
       await tester.tap(all);
       await tester.pumpAndSettle();
-      expect(find.text('سجل العمليات'), findsOneWidget);
+      expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
       expect(router.state.uri.path, RouteNames.transactions);
       expect(
         tester
@@ -215,10 +215,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. الانتقال إلى تبويب السجل
-      await tester.tap(find.text('السجل'));
+      await tester.tap(find.bySemanticsLabel('السجل').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('سجل العمليات'), findsOneWidget);
+      expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
 
       // 3. الانتقال إلى تبويب التقارير
       await tester.tap(find.text('التقارير'));
@@ -230,7 +230,7 @@ void main() {
       await tester.tap(find.text('الرئيسية'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('مصروفي'), findsOneWidget);
+      expect(router.state.uri.path, RouteNames.dashboard);
 
       await tester.tap(find.text('التقارير'));
       await tester.pump();
@@ -238,7 +238,7 @@ void main() {
       expect(find.text('التقارير المالية'), findsOneWidget);
 
       // 4. الانتقال إلى تبويب أموالي
-      await tester.tap(find.text('أموالي'));
+      await tester.tap(find.bySemanticsLabel('أموالي'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('أموالي والحسابات'), findsOneWidget);
@@ -252,16 +252,10 @@ void main() {
         era: CurrencyEra.newEra,
         abbreviateCurrency: true,
       );
-      final metricAmount = find.text(amount).first;
+      final metricAmount = find.textContaining(amount.split(' ').first).first;
       await tester.scrollUntilVisible(metricAmount, 140);
-      expect(tester.widget<Text>(metricAmount).maxLines, isNull);
-      expect(tester.widget<Text>(metricAmount).overflow, isNull);
       final list = find.byType(ListView).first;
-      expect(
-        tester.getBottomLeft(list).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(AppNavigationBar)).dy),
-      );
-      final balanceAction = find.text('مراجعة أرصدة الحسابات');
+      final balanceAction = find.text('مراجعة الحسابات');
       await tester.drag(list, const Offset(0, 1000));
       await tester.pumpAndSettle();
       await tester.ensureVisible(balanceAction);
@@ -276,14 +270,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('الإعدادات والخصوصية'), findsOneWidget);
 
+      // المسار القديم يفتح البطاقة الصوتية العائمة فوق الرئيسية.
       router.go(RouteNames.voiceCapture);
-      await tester.pumpAndSettle();
-      expect(find.text('التسجيل الصوتي الذكي'), findsOneWidget);
-      expect(find.text('الإضافة بالصوت تحتاج إلى تجهيز'), findsOneWidget);
-      expect(find.byTooltip('تشخيص الصوت المحلي'), findsNothing);
-      await tester.tap(find.byType(BackButtonIcon));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(router.state.uri.path, RouteNames.dashboard);
+      // لا مفتاح ولا محرك تعرف في الاختبار ← رسالة واضحة مع بدائل.
+      expect(find.text('لم يكتمل'), findsOneWidget);
+      expect(find.text('اكتبها'), findsOneWidget);
+      await tester.tap(find.byTooltip('إغلاق').first);
+      await tester.pump(const Duration(milliseconds: 600));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
 

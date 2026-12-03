@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/errors/failure_messages.dart';
 import '../../../core/ledger/idempotency_keys.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
+import '../../accounts/presentation/money_hub_widgets.dart';
 import '../data/budgets_repository.dart';
 import '../domain/category_budget.dart';
 
@@ -77,79 +81,78 @@ class _BudgetCopySheetState extends ConsumerState<BudgetCopySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final f = context.finance;
     return PopScope(
       canPop: !_saving,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.s20,
-            AppSpacing.s20,
-            AppSpacing.s20,
-            MediaQuery.viewInsetsOf(context).bottom + AppSpacing.s20,
-          ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'نسخ الميزانيات إلى ${DateFormat.yMMMM('ar_SY').format(widget.month)}',
-                  style: Theme.of(context).textTheme.titleMedium,
+      child: HubSheetFrame(
+        title: 'نسخ ميزانيات الشهر الماضي',
+        subtitle:
+            'إلى ${DateFormat.yMMMM('ar_SY').format(widget.month)} — عدّل أي سقف قبل التأكيد',
+        icon: Icons.copy_all_rounded,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final budget in widget.source)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+                  child: TextFormField(
+                    key: ValueKey(budget.categoryId),
+                    enabled: !_saving && !_saved.contains(budget.categoryId),
+                    initialValue: MoneyFormatter.format(
+                      amount: MoneyAmount.fromQirsh(budget.amountNewSypQirsh),
+                      includeCurrency: false,
+                    ).replaceAll(',', ''),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: widget.categoryNames[budget.categoryId],
+                      suffixText: 'ل.س',
+                      suffixIcon: _saved.contains(budget.categoryId)
+                          ? Icon(Icons.check_circle_rounded, color: f.income)
+                          : null,
+                      border: OutlineInputBorder(borderRadius: AppRadius.br12),
+                    ),
+                    validator: (text) {
+                      final qirsh = MoneyParser.tryParseNewSyp(
+                        text ?? '',
+                      )?.newSypQirsh;
+                      return qirsh == null || qirsh <= 0
+                          ? 'أدخل مبلغاً موجباً صالحاً'
+                          : null;
+                    },
+                    onSaved: (text) {
+                      _amounts[budget.categoryId] =
+                          MoneyParser.tryParseNewSyp(text!)!.newSypQirsh;
+                    },
+                  ),
                 ),
-                for (final budget in widget.source)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s12),
-                    child: TextFormField(
-                      key: ValueKey(budget.categoryId),
-                      enabled: !_saving && !_saved.contains(budget.categoryId),
-                      initialValue: MoneyFormatter.format(
-                        amount: MoneyAmount.fromQirsh(budget.amountNewSypQirsh),
-                        includeCurrency: false,
-                      ).replaceAll(',', ''),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: widget.categoryNames[budget.categoryId],
-                        suffixText: 'ل.س',
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (text) {
-                        final qirsh = MoneyParser.tryParseNewSyp(
-                          text ?? '',
-                        )?.newSypQirsh;
-                        return qirsh == null || qirsh <= 0
-                            ? 'أدخل مبلغاً موجباً صالحاً'
-                            : null;
-                      },
-                      onSaved: (text) {
-                        _amounts[budget.categoryId] =
-                            MoneyParser.tryParseNewSyp(text!)!.newSypQirsh;
-                      },
+              if (_error case final error?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+                  child: Text(
+                    error,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: f.expense,
                     ),
                   ),
-                if (_error case final error?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.s12),
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: AppSpacing.s12),
-                FilledButton(
-                  onPressed: _saving ? null : _copy,
-                  child: Text(_saving ? 'جارٍ النسخ…' : 'تأكيد النسخ'),
                 ),
-                TextButton(
-                  onPressed: _saving ? null : () => Navigator.pop(context),
-                  child: Text(_saved.isEmpty ? 'إلغاء' : 'إغلاق'),
-                ),
-              ],
-            ),
+              AppButton.filled(
+                isFullWidth: true,
+                onPressed: _saving ? null : _copy,
+                label: _saving ? 'جارٍ النسخ…' : 'تأكيد النسخ',
+              ),
+              const SizedBox(height: AppSpacing.s4),
+              AppButton.text(
+                isFullWidth: true,
+                onPressed: _saving ? null : () => Navigator.pop(context),
+                label: _saved.isEmpty ? 'إلغاء' : 'إغلاق',
+              ),
+            ],
           ),
         ),
       ),

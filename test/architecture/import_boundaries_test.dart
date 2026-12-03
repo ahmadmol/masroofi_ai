@@ -26,6 +26,12 @@ const _knownFeatureDependencies = <String, Set<String>>{
     'features/settings/presentation/settings_controller.dart',
     'features/transactions/domain/financial_transaction.dart',
   },
+  // إشعار نظام لكل حركة: يقرأ الإعدادات ونوع الحركة مثل خدمة الإشعارات المحلية.
+  'core/notifications/transaction_alerts_service.dart': {
+    'features/settings/domain/app_settings.dart',
+    'features/settings/presentation/settings_controller.dart',
+    'features/transactions/domain/financial_transaction.dart',
+  },
   'core/security/app_lock_controller.dart': {
     'features/settings/presentation/settings_controller.dart',
   },

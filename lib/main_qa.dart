@@ -11,7 +11,7 @@ import 'core/storage/local_event_store_provider.dart';
 import 'features/obligations/data/obligations_repository.dart';
 import 'features/settings/presentation/settings_controller.dart';
 import 'features/voice_capture/data/local_audio_recorder_service.dart';
-import 'features/voice_capture/presentation/voice_capture_controller.dart';
+import 'features/voice_capture/presentation/voice_providers.dart';
 import 'features/voice_capture/presentation/voice_drafts.dart';
 import 'qa/qa_fixtures.dart';
 

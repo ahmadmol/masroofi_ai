@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/components/app_primitives.dart';
+import '../../../core/design_system/tokens/app_motion.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/errors/failure_messages.dart';
@@ -11,24 +14,55 @@ import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
 import '../data/event_sourced_accounts_repository.dart';
 import '../domain/financial_account.dart';
+import 'money_hub_widgets.dart';
 
 /// نافذة إضافة أو تعديل الحساب المالي
 class AccountEditorSheet extends ConsumerStatefulWidget {
-  const AccountEditorSheet({super.key, this.initialAccount});
+  const AccountEditorSheet({
+    super.key,
+    this.initialAccount,
+    this.presetName,
+    this.presetType,
+  });
 
   final FinancialAccount? initialAccount;
+
+  /// اسم مقترح عند الإنشاء (مثل «شام كاش»).
+  final String? presetName;
+
+  /// نوع مقترح عند الإنشاء.
+  final AccountType? presetType;
 
   static Future<void> show(
     BuildContext context, {
     FinancialAccount? initialAccount,
+    String? presetName,
+    AccountType? presetType,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AccountEditorSheet(initialAccount: initialAccount),
+      builder: (ctx) => AccountEditorSheet(
+        initialAccount: initialAccount,
+        presetName: presetName,
+        presetType: presetType,
+      ),
     );
   }
+
+  /// أيقونة نوع الحساب.
+  static IconData iconFor(AccountType type) => switch (type) {
+    AccountType.cash => Icons.payments_rounded,
+    AccountType.wallet => Icons.account_balance_wallet_rounded,
+    AccountType.other => Icons.account_balance_rounded,
+  };
+
+  static String hintFor(AccountType type) => switch (type) {
+    AccountType.cash => 'الكاش اللي معك أو بالبيت',
+    AccountType.wallet => 'شام كاش، سيريتل كاش، MTN كاش…',
+    AccountType.other => 'حساب بنكي، صندوق توفير…',
+  };
 
   @override
   ConsumerState<AccountEditorSheet> createState() => _AccountEditorSheetState();
@@ -53,6 +87,10 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
   void initState() {
     super.initState();
     final acc = widget.initialAccount;
+    if (acc == null) {
+      _nameController.text = widget.presetName ?? '';
+      _selectedType = widget.presetType ?? AccountType.cash;
+    }
     if (acc != null) {
       _nameController.text = acc.name;
       _selectedType = acc.type;
@@ -165,7 +203,7 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
                 fallback: 'تعذّر حفظ الحساب. راجع البيانات وحاول مجدداً.',
               ),
             ),
-            backgroundColor: Colors.red,
+            backgroundColor: context.finance.expense,
           ),
         );
       }
@@ -232,139 +270,199 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final f = context.finance;
 
-    return Container(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.r28),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.s20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return HubSheetFrame(
+      title: _isEditing ? 'تعديل الحساب' : 'إضافة حساب جديد',
+      subtitle: _isEditing
+          ? _selectedType.displayName
+          : 'نقدي، محفظة إلكترونية، أو أي حساب تاني',
+      icon: AccountEditorSheet.iconFor(_selectedType),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _nameController,
+            autofocus: !_isEditing && widget.presetName == null,
+            decoration: InputDecoration(
+              labelText: 'اسم الحساب',
+              hintText: 'مثال: كاش البيت، شام كاش، حساب الشغل…',
+              errorText: _nameError,
+              border: OutlineInputBorder(borderRadius: AppRadius.br12),
+            ),
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+          ),
+          const SizedBox(height: AppSpacing.s16),
+          HubFieldLabel(
+            'نوع الحساب',
+            helper: _isEditing ? 'لا يمكن تغيير النوع بعد الإنشاء.' : null,
+          ),
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _isEditing ? 'تعديل الحساب' : 'إضافة حساب جديد',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+              for (final type in AccountType.values)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: _TypeOption(
+                      icon: AccountEditorSheet.iconFor(type),
+                      label: type.displayName,
+                      selected: _selectedType == type,
+                      onTap: _isEditing
+                          ? null
+                          : () => setState(() => _selectedType = type),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s6),
+          Text(
+            AccountEditorSheet.hintFor(_selectedType),
+            style: theme.textTheme.bodySmall?.copyWith(color: f.textMuted),
+          ),
+          if (!_isEditing && _selectedType == AccountType.wallet) ...[
+            const SizedBox(height: AppSpacing.s8),
+            Wrap(
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s6,
+              children: [
+                for (final name in const ['شام كاش', 'سيريتل كاش', 'MTN كاش'])
+                  ActionChip(
+                    label: Text(name),
+                    avatar: const Icon(Icons.bolt_rounded, size: 16),
+                    onPressed: () => setState(() {
+                      _nameController.text = name;
+                      _nameError = null;
+                    }),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.s16),
+          const HubFieldLabel(
+            'الرصيد الافتتاحي (اختياري)',
+            helper:
+                'رصيد البداية يدخل مرة واحدة ولا يُسجل كدخل مكتسب. تركه فارغاً يعني أن الرصيد غير محدد.',
+          ),
+          TextField(
+            controller: _openingBalanceController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              hintText: '0 (أو اتركه فارغاً)',
+              suffixText: 'ل.س',
+              errorText: _balanceError,
+              border: OutlineInputBorder(borderRadius: AppRadius.br12),
+            ),
+            onChanged: (_) {
+              if (_balanceError != null) {
+                setState(() => _balanceError = null);
+              }
+            },
+          ),
+          const SizedBox(height: AppSpacing.s12),
+          Material(
+            color: _isPrimary ? f.goldSoft : theme.colorScheme.surface,
+            borderRadius: AppRadius.br16,
+            child: SwitchListTile(
+              value: _isPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: AppRadius.br16,
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+              secondary: AppIconTile(
+                icon: Icons.star_rounded,
+                color: f.gold,
+                size: 36,
+              ),
+              title: const Text('الحساب الافتراضي'),
+              subtitle: const Text('يُختار تلقائياً عند الإدخال السريع'),
+              onChanged: (val) => setState(() => _isPrimary = val),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s20),
+          AppButton.filled(
+            isFullWidth: true,
+            label: _isSaving
+                ? 'جارٍ الحفظ...'
+                : (_isEditing ? 'حفظ التعديلات' : 'إنشاء الحساب'),
+            onPressed: _isSaving ? null : _save,
+          ),
+          if (widget.initialAccount?.archived == false) ...[
+            const SizedBox(height: AppSpacing.s8),
+            AppButton.text(
+              isFullWidth: true,
+              icon: const Icon(Icons.archive_outlined, size: 18),
+              foregroundColor: f.expense,
+              label: 'أرشفة الحساب',
+              onPressed: _isSaving ? null : _archive,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TypeOption extends StatelessWidget {
+  const _TypeOption({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    final primary = theme.colorScheme.primary;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: AnimatedOpacity(
+        duration: AppMotion.of(context, AppMotion.fast),
+        opacity: onTap == null && !selected ? 0.5 : 1,
+        child: Material(
+          color: selected ? f.surfaceMint : theme.colorScheme.surface,
+          borderRadius: AppRadius.br16,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: AppRadius.br16,
+            child: AnimatedContainer(
+              duration: AppMotion.of(context, AppMotion.fast),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.br16,
+                border: Border.all(
+                  color: selected ? primary : theme.colorScheme.outlineVariant,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(icon, color: selected ? primary : f.textMuted),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: selected ? primary : f.textMuted,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.s16),
-
-              TextField(
-                controller: _nameController,
-                autofocus: !_isEditing,
-                decoration: InputDecoration(
-                  labelText: 'اسم الحساب',
-                  hintText: 'مثال: محفظتي، نقدي، حساب العمل...',
-                  errorText: _nameError,
-                  border: OutlineInputBorder(borderRadius: AppRadius.br16),
-                ),
-                onChanged: (_) {
-                  if (_nameError != null) setState(() => _nameError = null);
-                },
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // نوع الحساب
-              Text(
-                'نوع الحساب',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: AccountType.values.map((type) {
-                  final isSelected = _selectedType == type;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(type.displayName),
-                        selected: isSelected,
-                        onSelected: (_) => setState(() => _selectedType = type),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // الرصيد الافتتاحي
-              Text(
-                'الرصيد الافتتاحي (اختياري)',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'رصيد البداية يدخل مرة واحدة ولا يُسجل كدخل مكتسب. تركه فارغاً يعني أن الرصيد غير محدد.',
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _openingBalanceController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  hintText: '0 (أو اتركه فارغاً)',
-                  suffixText: 'ل.س',
-                  errorText: _balanceError,
-                  border: OutlineInputBorder(borderRadius: AppRadius.br16),
-                ),
-                onChanged: (_) {
-                  if (_balanceError != null) {
-                    setState(() => _balanceError = null);
-                  }
-                },
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              Material(
-                type: MaterialType.transparency,
-                child: CheckboxListTile(
-                  value: _isPrimary,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('تعيين كحساب افتراضي للإدخال السريع'),
-                  onChanged: (val) => setState(() => _isPrimary = val ?? false),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s20),
-
-              AppButton.filled(
-                isFullWidth: true,
-                label: _isSaving
-                    ? 'جارٍ الحفظ...'
-                    : (_isEditing ? 'حفظ التعديلات' : 'إنشاء الحساب'),
-                onPressed: _isSaving ? null : _save,
-              ),
-              if (widget.initialAccount?.archived == false)
-                TextButton(
-                  onPressed: _isSaving ? null : _archive,
-                  child: const Text('أرشفة الحساب'),
-                ),
-              const SizedBox(height: AppSpacing.s12),
-            ],
+            ),
           ),
         ),
       ),

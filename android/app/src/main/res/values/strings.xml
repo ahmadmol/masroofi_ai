@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- نقاط الإدخال الصوتي من خارج التطبيق -->
+    <string name="voice_widget_label">مصروفي — تسجيل صوتي</string>
+    <string name="voice_widget_description">سجّل مصروفك بصوتك مباشرة من الشاشة الرئيسية، مع عرض مصروف اليوم والمتبقي.</string>
+    <string name="voice_widget_record">سجّل مصروف</string>
+    <string name="voice_widget_today">مصروف اليوم</string>
+    <string name="voice_widget_remaining">المتبقي</string>
+    <string name="voice_widget_empty">—</string>
+    <string name="voice_widget_updated">آخر تحديث: %1$s</string>
+    <string name="voice_widget_open_hint">افتح التطبيق لتحديث الأرقام</string>
+    <string name="voice_widget_preview_today">١٢٠</string>
+    <string name="voice_widget_preview_remaining">٨٨٠</string>
+    <string name="voice_tile_label">مصروفي — صوت</string>
+    <string name="voice_shortcut_short">تسجيل صوتي</string>
+    <string name="voice_shortcut_long">تسجيل مصروف بالصوت</string>
+</resources>

@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/design_system/components/amount_text.dart';
 import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/components/app_primitives.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/errors/failure_messages.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
+import '../../accounts/presentation/money_hub_widgets.dart';
 import '../data/debts_repository.dart';
 import '../domain/financial_debt.dart';
 
@@ -133,218 +137,191 @@ class _DebtPaymentSheetState extends ConsumerState<DebtPaymentSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final media = MediaQuery.of(context);
+    final f = context.finance;
     const preferredEra = CurrencyEra.newEra;
     final ledgerModel = ref.watch(ledgerReadModelProvider).asData?.value;
     final activeAccounts = ledgerModel?.activeAccounts ?? [];
 
-    final isLend = widget.debt.type == DebtType.lend;
+    final debt = widget.debt;
+    final isLend = debt.type == DebtType.lend;
+    final tone = isLend ? f.income : f.expense;
 
-    return Container(
-      padding: EdgeInsets.only(
-        top: AppSpacing.s20,
-        left: AppSpacing.s20,
-        right: AppSpacing.s20,
-        bottom: media.viewInsets.bottom + AppSpacing.s20,
-      ),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.r28),
-        ),
-      ),
+    return HubSheetFrame(
+      title: isLend
+          ? 'استلام دفعة من ${debt.contactName}'
+          : 'سداد دفعة إلى ${debt.contactName}',
+      subtitle: isLend
+          ? 'رجّعلك جزء من المبلغ أو كله'
+          : 'رجّعت جزء من الدين أو كله',
+      icon: isLend ? Icons.south_west_rounded : Icons.north_east_rounded,
+      iconColor: tone,
       child: Form(
         key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // مقبض السحب العلوي
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.dividerColor,
-                    borderRadius: AppRadius.br8,
-                  ),
-                ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ملخص المتبقي والتقدم
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.s12),
+              decoration: BoxDecoration(
+                color: isLend ? f.incomeSoft : f.expenseSoft,
+                borderRadius: AppRadius.br16,
               ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // العنوان
-              Text(
-                isLend
-                    ? 'استلام سداد من ${widget.debt.contactName}'
-                    : 'سداد دين إلى ${widget.debt.contactName}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s8),
-
-              // شريط الرصيد المتبقي
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.s12),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.08),
-                  borderRadius: AppRadius.br12,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'المتبقي من الدين:',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    Row(
-                      children: [
-                        Text(
-                          MoneyFormatter.format(
-                            amount: MoneyAmount.fromQirsh(
-                              widget.debt.remainingAmountNewSypQirsh,
-                            ),
-                            era: preferredEra,
-                            showSign: false,
-                          ),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'المتبقي',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: tone,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.s8),
-                        TextButton(
-                          onPressed: _fillFullRemaining,
-                          child: const Text('سداد كامل'),
+                      ),
+                      AmountText(
+                        amount: MoneyAmount.fromQirsh(
+                          debt.remainingAmountNewSypQirsh,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // حقل المبلغ مع اختيار الحقبة
-              TextFormField(
-                controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'مبلغ الدفعة',
-                  suffixText: 'ل.س',
-                  hintText: '0.00',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'يرجى إدخال المبلغ';
-                  }
-                  final qirsh = MoneyParser.tryParseNewSyp(value)?.newSypQirsh;
-                  if (qirsh == null || qirsh <= 0) {
-                    return 'مبلغ غير صالح';
-                  }
-                  if (qirsh > widget.debt.remainingAmountNewSypQirsh) {
-                    return 'أكبر من المتبقي';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // اختيار الحساب النقدي المرتبط بالدفعة
-              DropdownButtonFormField<String?>(
-                initialValue: _selectedAccountId,
-                decoration: InputDecoration(
-                  labelText: isLend
-                      ? 'إيداع في حساب (اختياري)'
-                      : 'خصم من حساب (اختياري)',
-                  border: const OutlineInputBorder(),
-                  helperText: isLend
-                      ? 'عند التحديد، ستزيد نقدية الحساب المختار بمبلغ السداد'
-                      : 'عند التحديد، ستنقص نقدية الحساب المختار بمبلغ السداد',
-                ),
-                items: [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('بدون ربط بحساب نقدي'),
+                        era: preferredEra,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: tone,
+                        ),
+                      ),
+                    ],
                   ),
-                  ...activeAccounts.map((a) {
-                    return DropdownMenuItem(
-                      value: a.id,
-                      child: Text('${a.name} (${a.type.displayName})'),
-                    );
-                  }),
+                  const SizedBox(height: AppSpacing.s8),
+                  AppProgressBar(
+                    value: debt.settlementPercentage,
+                    height: 6,
+                    color: tone,
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      onPressed: _fillFullRemaining,
+                      style: TextButton.styleFrom(
+                        foregroundColor: tone,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(Icons.done_all_rounded, size: 18),
+                      label: const Text('سداد كامل'),
+                    ),
+                  ),
                 ],
-                onChanged: (val) {
-                  setState(() {
-                    _selectedAccountId = val;
-                  });
-                },
               ),
-              const SizedBox(height: AppSpacing.s16),
+            ),
+            const SizedBox(height: AppSpacing.s16),
 
-              // تاريخ السداد
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _paidDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2030),
+            TextFormField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'مبلغ الدفعة',
+                suffixText: 'ل.س',
+                hintText: '0.00',
+                border: OutlineInputBorder(borderRadius: AppRadius.br12),
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'يرجى إدخال المبلغ';
+                }
+                final qirsh = MoneyParser.tryParseNewSyp(value)?.newSypQirsh;
+                if (qirsh == null || qirsh <= 0) {
+                  return 'مبلغ غير صالح';
+                }
+                if (qirsh > debt.remainingAmountNewSypQirsh) {
+                  return 'أكبر من المتبقي';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.s16),
+
+            DropdownButtonFormField<String?>(
+              initialValue: _selectedAccountId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: isLend
+                    ? 'دخلت الدفعة على حساب (اختياري)'
+                    : 'طلعت الدفعة من حساب (اختياري)',
+                border: OutlineInputBorder(borderRadius: AppRadius.br12),
+                helperText: isLend
+                    ? 'عند التحديد يزيد رصيد الحساب بمبلغ الدفعة'
+                    : 'عند التحديد ينقص رصيد الحساب بمبلغ الدفعة',
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: null,
+                  child: Text('بدون ربط بحساب نقدي'),
+                ),
+                ...activeAccounts.map((a) {
+                  return DropdownMenuItem(
+                    value: a.id,
+                    child: Text('${a.name} (${a.type.displayName})'),
                   );
-                  if (picked != null) {
-                    setState(() {
-                      _paidDate = picked;
-                    });
-                  }
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'تاريخ السداد',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.calendar_today_rounded),
-                  ),
-                  child: Text(
-                    DateFormat('yyyy/MM/dd').format(_paidDate),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // الملاحظة
-              TextFormField(
-                controller: _noteController,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظة (اختياري)',
-                  hintText: 'دفعة أولى، كاش، حوالة...',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // رسالة الخطأ
-              if (_errorMessage != null) ...[
-                Text(
-                  _errorMessage!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s12),
+                }),
               ],
+              onChanged: (val) => setState(() => _selectedAccountId = val),
+            ),
+            const SizedBox(height: AppSpacing.s16),
 
-              // أزرار الحفظ والإلغاء
-              AppButton.filled(
-                label: 'تسجيل دفعة السداد',
-                isLoading: _isSaving,
-                onPressed: _submit,
+            InkWell(
+              borderRadius: AppRadius.br12,
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _paidDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2035),
+                );
+                if (picked != null) setState(() => _paidDate = picked);
+              },
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: 'تاريخ الدفعة',
+                  border: OutlineInputBorder(borderRadius: AppRadius.br12),
+                  prefixIcon: const Icon(Icons.calendar_today_rounded),
+                ),
+                child: Text(
+                  DateFormat('yyyy/MM/dd').format(_paidDate),
+                  style: theme.textTheme.bodyMedium,
+                ),
               ),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+
+            TextFormField(
+              controller: _noteController,
+              decoration: InputDecoration(
+                labelText: 'ملاحظة (اختياري)',
+                hintText: 'دفعة أولى، كاش، حوالة…',
+                border: OutlineInputBorder(borderRadius: AppRadius.br12),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s16),
+
+            if (_errorMessage != null) ...[
+              Text(
+                _errorMessage!,
+                style: theme.textTheme.bodySmall?.copyWith(color: f.expense),
+              ),
+              const SizedBox(height: AppSpacing.s12),
             ],
-          ),
+
+            AppButton.filled(
+              label: isLend ? 'تسجيل الاستلام' : 'تسجيل الدفعة',
+              isLoading: _isSaving,
+              isFullWidth: true,
+              onPressed: _submit,
+            ),
+          ],
         ),
       ),
     );

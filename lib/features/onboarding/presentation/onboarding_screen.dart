@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/design_system/components/app_primitives.dart';
+import '../../../core/design_system/tokens/app_colors.dart';
+import '../../../core/design_system/tokens/app_shadows.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/design_system/components/app_buttons.dart';
@@ -141,18 +145,36 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       padding: const EdgeInsets.all(AppSpacing.s24),
       child: Column(
         children: [
-          const SizedBox(height: AppSpacing.s24),
+          const SizedBox(height: AppSpacing.s16),
           Container(
-            width: 96,
-            height: 96,
+            height: 200,
             decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              shape: BoxShape.circle,
+              gradient: context.finance.heroGradient,
+              borderRadius: AppRadius.br28,
+              boxShadow: AppShadows.hero,
             ),
-            child: Icon(
-              Icons.account_balance_wallet_rounded,
-              size: 52,
-              color: theme.colorScheme.primary,
+            child: ClipRRect(
+              borderRadius: AppRadius.br28,
+              child: CustomPaint(
+                painter: const HeroPatternPainter(gold: AppColors.goldLight),
+                child: Center(
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: context.finance.brandGradient,
+                      border: Border.all(color: AppColors.goldLight, width: 2),
+                      boxShadow: AppShadows.glow(AppColors.brand, alpha: 0.6),
+                    ),
+                    child: const Icon(
+                      Icons.mic_rounded,
+                      size: 48,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.s24),
@@ -165,14 +187,50 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           ),
           const SizedBox(height: AppSpacing.s12),
           Text(
-            'تطبيق مالي شخصي لإدارة أموالك ومصاريفك بدقة عالية، مع خصوصية تامة.',
+            'قول شو صرفت بلهجتك، ومصروفي بيفهم ويسجّل ويحسبلك كل شي.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: theme.textTheme.bodySmall?.color,
               height: 1.5,
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: AppSpacing.s24),
+          const SizedBox(height: AppSpacing.s20),
+          for (final (icon, title, body) in const [
+            (
+              Icons.graphic_eq_rounded,
+              'تسجيل بالصوت',
+              '«دفعت تكسي عشرين ألف وأكلت شاورما بعشرة» = عمليتين جاهزتين للحفظ',
+            ),
+            (
+              Icons.auto_awesome,
+              'ذكاء اصطناعي مجاني',
+              'Gemini يفهم اللهجة السورية ويختار التصنيف والحساب تلقائياً',
+            ),
+            (
+              Icons.insights_rounded,
+              'تقارير يومية وأسبوعية وشهرية',
+              'اعرف وين راحت مصاريك، والديون، والميزانيات، والجمعيات',
+            ),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s12),
+              child: Row(
+                children: [
+                  AppIconTile(icon: icon, size: 44),
+                  const SizedBox(width: AppSpacing.s12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: theme.textTheme.titleSmall),
+                        Text(body, style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: AppSpacing.s8),
           AppCard(
             padding: const EdgeInsets.all(AppSpacing.s16),
             child: Row(
@@ -214,12 +272,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const AppIconTile(icon: Icons.payments_rounded, size: 56),
+          const SizedBox(height: AppSpacing.s16),
           Text('الليرة السورية الجديدة', style: theme.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.s12),
           const Text('جميع مبالغ مصروفي بالليرة السورية الجديدة (ل.س).'),
           const SizedBox(height: AppSpacing.s8),
           const Text('كل 100 ليرة سورية قديمة تعادل ليرة سورية جديدة واحدة.'),
-          const SizedBox(height: AppSpacing.s24),
+          const SizedBox(height: AppSpacing.s16),
+          for (final (said, saved) in const [
+            ('«دفعت عشرين ألف»', '20,000 ل.س — الرقم كما هو'),
+            ('«دفعت عشرين ألف جديدة»', '20,000 ل.س'),
+            ('«دفعت ميتين ألف قديمة»', '2,000 ل.س — قسمة على 100'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.s12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(said, style: theme.textTheme.bodyMedium),
+                    ),
+                    Icon(
+                      Icons.arrow_back_rounded,
+                      size: 18,
+                      color: context.finance.gold,
+                    ),
+                    const SizedBox(width: AppSpacing.s8),
+                    Text(saved, style: theme.textTheme.labelLarge),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.s16),
           AppButton.filled(
             label: 'متابعة',
             onPressed: _nextPage,

@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/components/app_card.dart';
 import '../../../core/design_system/components/app_error_state.dart';
+import '../../../core/design_system/components/app_primitives.dart';
+import '../../../core/design_system/tokens/app_motion.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
+import '../../../core/design_system/tokens/app_typography.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
+import '../../accounts/domain/financial_account.dart';
 import '../../categories/domain/category.dart';
 import '../../categories/presentation/category_icons.dart';
 import '../../obligations/data/obligation_payments.dart';
@@ -18,6 +24,7 @@ import '../../obligations/domain/recurring_obligation.dart';
 import '../data/event_sourced_transactions_repository.dart';
 import '../domain/financial_transaction.dart';
 import '../domain/transaction_rules.dart';
+import 'widgets/history_dates.dart';
 
 /// شاشة إضافة حركة مالية يدوية (مصروف | دخل | تحويل)
 class TransactionEditorScreen extends ConsumerStatefulWidget {
@@ -326,40 +333,80 @@ class _TransactionEditorScreenState
     );
   }
 
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedDate),
+    );
+    if (mounted && picked != null) {
+      setState(() {
+        _selectedDate = DateTime(
+          _selectedDate.year,
+          _selectedDate.month,
+          _selectedDate.day,
+          picked.hour,
+          picked.minute,
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final f = context.finance;
     final ledgerAsync = ref.watch(ledgerReadModelProvider);
 
     if (_paymentIncomplete) {
       return PopScope(
         canPop: !_isSaving,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.s20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'حُفظ المصروف وتعذّر تعليم الالتزام كمدفوع. يمكنك إكمال التعليم من هنا أو من بطاقة الالتزام.',
-                ),
-                const SizedBox(height: AppSpacing.s12),
-                AppButton.filled(
-                  label: 'أكمل تعليم الدفع',
-                  isLoading: _isSaving,
-                  onPressed: _save,
-                ),
-                TextButton(
-                  onPressed: _isSaving ? null : () => Navigator.pop(context),
-                  child: const Text('إغلاق'),
-                ),
-              ],
+        child: Container(
+          decoration: BoxDecoration(
+            color: theme.scaffoldBackgroundColor,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.r28),
+            ),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.s20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppIconTile(
+                    icon: Icons.warning_amber_rounded,
+                    color: f.warning,
+                    size: 52,
+                  ),
+                  const SizedBox(height: AppSpacing.s12),
+                  const Text(
+                    'حُفظ المصروف وتعذّر تعليم الالتزام كمدفوع. يمكنك إكمال التعليم من هنا أو من بطاقة الالتزام.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.s16),
+                  AppButton.filled(
+                    label: 'أكمل تعليم الدفع',
+                    isLoading: _isSaving,
+                    onPressed: _save,
+                  ),
+                  TextButton(
+                    onPressed: _isSaving ? null : () => Navigator.pop(context),
+                    child: const Text('إغلاق'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
+
+    final typeColor = switch (_selectedType) {
+      TransactionType.expense => f.expense,
+      TransactionType.income => f.income,
+      TransactionType.transfer => f.transfer,
+    };
 
     final editor = Container(
       padding: EdgeInsets.only(
@@ -426,15 +473,31 @@ class _TransactionEditorScreenState
 
             final txt = _amountController.text.trim();
             final previewAmount = MoneyParser.tryParseNewSyp(txt);
+            final isTransfer = _selectedType == TransactionType.transfer;
 
             return SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.s20),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.s16,
+                AppSpacing.s12,
+                AppSpacing.s16,
+                AppSpacing.s20,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.outlineVariant,
+                        borderRadius: AppRadius.brPill,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
                         child: Text(
@@ -444,11 +507,12 @@ class _TransactionEditorScreenState
                                     ? 'تعديل الحركة المالية'
                                     : 'إضافة حركة مالية'),
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
                       IconButton(
+                        tooltip: 'إغلاق',
                         icon: const Icon(Icons.close_rounded),
                         onPressed: _isSaving
                             ? null
@@ -456,288 +520,178 @@ class _TransactionEditorScreenState
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.s12),
+                  const SizedBox(height: AppSpacing.s8),
 
-                  if (!_isObligationPayment)
+                  if (!_isObligationPayment) ...[
                     Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.5),
+                        color: theme.colorScheme.surface,
                         borderRadius: AppRadius.br16,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
                       ),
                       child: Row(
                         children: [
                           _buildTypeSegment(
                             title: 'مصروف',
+                            icon: Icons.north_east_rounded,
                             type: TransactionType.expense,
                             theme: theme,
                           ),
                           _buildTypeSegment(
                             title: 'دخل',
+                            icon: Icons.south_west_rounded,
                             type: TransactionType.income,
                             theme: theme,
                           ),
                           _buildTypeSegment(
                             title: 'تحويل',
+                            icon: Icons.swap_horiz_rounded,
                             type: TransactionType.transfer,
                             theme: theme,
                           ),
                         ],
                       ),
                     ),
-                  const SizedBox(height: AppSpacing.s16),
-
-                  TextField(
-                    controller: _amountController,
-                    autofocus: !_isEditing,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'المبلغ بالليرة الجديدة',
-                      hintText: '0',
-                      suffixText: 'ل.س',
-                      errorText:
-                          _amountError ??
-                          (txt.isNotEmpty && previewAmount?.isPositive != true
-                              ? 'أدخل مبلغاً موجباً صالحاً'
-                              : null),
-                      border: OutlineInputBorder(borderRadius: AppRadius.br16),
-                    ),
-                    onChanged: (_) {
-                      setState(() => _amountError = null);
-                    },
-                  ),
-
-                  if (previewAmount != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      'يعادل ${MoneyFormatter.format(amount: previewAmount, era: CurrencyEra.oldEra, spellOutCurrency: true)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    const SizedBox(height: AppSpacing.s12),
                   ],
+
+                  // المبلغ الكبير بلون نوع الحركة.
+                  AppCard(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.s16,
+                      AppSpacing.s12,
+                      AppSpacing.s16,
+                      AppSpacing.s12,
+                    ),
+                    borderColor: typeColor.withValues(alpha: 0.3),
+                    child: Column(
+                      children: [
+                        TextField(
+                          controller: _amountController,
+                          autofocus: !_isEditing,
+                          textAlign: TextAlign.center,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: AppTypography.moneyHero.copyWith(
+                            color: typeColor,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'المبلغ بالليرة الجديدة',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
+                            floatingLabelAlignment:
+                                FloatingLabelAlignment.center,
+                            labelStyle: theme.textTheme.labelMedium?.copyWith(
+                              color: f.textMuted,
+                            ),
+                            hintText: '0',
+                            hintStyle: AppTypography.moneyHero.copyWith(
+                              color: f.textFaint,
+                            ),
+                            suffixText: 'ل.س',
+                            suffixStyle: theme.textTheme.titleMedium?.copyWith(
+                              color: typeColor,
+                            ),
+                            errorText:
+                                _amountError ??
+                                (txt.isNotEmpty &&
+                                        previewAmount?.isPositive != true
+                                    ? 'أدخل مبلغاً موجباً صالحاً'
+                                    : null),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            filled: false,
+                          ),
+                          onChanged: (_) {
+                            setState(() => _amountError = null);
+                          },
+                        ),
+                        if (previewAmount != null)
+                          Text(
+                            'يعادل ${MoneyFormatter.format(amount: previewAmount, era: CurrencyEra.oldEra, spellOutCurrency: true)}',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: f.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: AppSpacing.s16),
 
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _selectedType == TransactionType.transfer
-                                  ? 'من حساب (المصدر)'
-                                  : 'الحساب',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: theme.colorScheme.outlineVariant,
-                                ),
-                                borderRadius: AppRadius.br16,
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  isExpanded: true,
-                                  value:
-                                      sources.any(
-                                        (acc) => acc.id == _selectedAccountId,
-                                      )
-                                      ? _selectedAccountId
-                                      : null,
-                                  items: sources.map((acc) {
-                                    return DropdownMenuItem(
-                                      value: acc.id,
-                                      child: Text(
-                                        acc.archived
-                                            ? '${acc.name} (مؤرشف)'
-                                            : acc.name,
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (val) => setState(() {
-                                    _selectedAccountId = val;
-                                    if (val == _selectedToAccountId) {
-                                      _selectedToAccountId = null;
-                                    }
-                                  }),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_selectedType == TransactionType.transfer) ...[
-                        const SizedBox(width: AppSpacing.s12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'إلى حساب (الوجهة)',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.colorScheme.outlineVariant,
-                                  ),
-                                  borderRadius: AppRadius.br16,
-                                ),
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String>(
-                                    isExpanded: true,
-                                    value:
-                                        destinations.any(
-                                          (acc) =>
-                                              acc.id == _selectedToAccountId,
-                                        )
-                                        ? _selectedToAccountId
-                                        : null,
-                                    hint: const Text('اختر حساباً'),
-                                    items: destinations.map((acc) {
-                                      return DropdownMenuItem(
-                                        value: acc.id,
-                                        child: Text(
-                                          acc.archived
-                                              ? '${acc.name} (مؤرشف)'
-                                              : acc.name,
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) => setState(
-                                      () => _selectedToAccountId = val,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
+                  _sectionLabel(
+                    theme,
+                    isTransfer ? 'من حساب (المصدر)' : 'الحساب',
                   ),
+                  _accountChips(
+                    accounts: sources,
+                    selectedId: _selectedAccountId,
+                    onSelected: (val) => setState(() {
+                      _selectedAccountId = val;
+                      if (val == _selectedToAccountId) {
+                        _selectedToAccountId = null;
+                      }
+                    }),
+                  ),
+                  if (isTransfer) ...[
+                    const SizedBox(height: AppSpacing.s12),
+                    _sectionLabel(theme, 'إلى حساب (الوجهة)'),
+                    if (destinations.isEmpty)
+                      Text(
+                        'أضف حساباً آخر لتتمكن من التحويل.',
+                        style: theme.textTheme.bodySmall,
+                      )
+                    else
+                      _accountChips(
+                        accounts: destinations,
+                        selectedId: _selectedToAccountId,
+                        onSelected: (val) =>
+                            setState(() => _selectedToAccountId = val),
+                      ),
+                  ],
                   if (retainsArchivedAccount) ...[
                     const SizedBox(height: AppSpacing.s8),
-                    const Text(
-                      'تحتفظ هذه الحركة بحساب مؤرشف من التسجيل الأصلي.',
+                    const AppStatusBadge(
+                      label: 'تحتفظ هذه الحركة بحساب مؤرشف من التسجيل الأصلي.',
+                      tone: BadgeTone.warning,
+                      icon: Icons.archive_outlined,
                     ),
                   ],
                   const SizedBox(height: AppSpacing.s16),
 
-                  if (_selectedType != TransactionType.transfer) ...[
-                    Text(
-                      'التصنيف',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 48,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: availableCategories.length,
-                        separatorBuilder: (ctx, i) => const SizedBox(width: 8),
-                        itemBuilder: (ctx, i) {
-                          final cat = availableCategories[i];
-                          final isSelected = cat.id == _selectedCategoryId;
-                          final color = CategoryIcons.getColor(
-                            cat.colorToken,
-                            theme,
-                          );
-
-                          return InkWell(
-                            onTap: () =>
-                                setState(() => _selectedCategoryId = cat.id),
-                            borderRadius: AppRadius.br12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? color.withValues(alpha: 0.18)
-                                    : theme.colorScheme.surfaceContainerHighest
-                                          .withValues(alpha: 0.3),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? color
-                                      : Colors.transparent,
-                                  width: 1.5,
-                                ),
-                                borderRadius: AppRadius.br12,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    CategoryIcons.getIcon(cat.iconKey),
-                                    size: 18,
-                                    color: color,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    cat.archived
-                                        ? '${cat.name} (مؤرشف)'
-                                        : cat.name,
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: isSelected ? color : null,
-                                          fontWeight: isSelected
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                  if (!isTransfer) ...[
+                    _sectionLabel(theme, 'التصنيف'),
+                    _categoryGrid(theme, availableCategories),
                     const SizedBox(height: AppSpacing.s16),
                   ],
 
+                  _sectionLabel(theme, 'التاريخ والوقت'),
                   Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickDate,
-                          icon: const Icon(
-                            Icons.calendar_today_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            '${_selectedDate.year}/${_selectedDate.month}/${_selectedDate.day}',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.br16,
-                            ),
-                          ),
+                        flex: 3,
+                        child: _pillButton(
+                          theme: theme,
+                          icon: Icons.calendar_today_rounded,
+                          label: HistoryDates.dayLabel(_selectedDate),
+                          onTap: _pickDate,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s8),
+                      Expanded(
+                        flex: 2,
+                        child: _pillButton(
+                          theme: theme,
+                          icon: Icons.schedule_rounded,
+                          label: HistoryDates.time(_selectedDate),
+                          onTap: _pickTime,
                         ),
                       ),
                     ],
@@ -746,10 +700,22 @@ class _TransactionEditorScreenState
 
                   TextField(
                     controller: _noteController,
-                    decoration: const InputDecoration(
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
                       labelText: 'ملاحظة (اختياري)',
-                      hintText: 'تفاصيل إضافية...',
-                      border: OutlineInputBorder(borderRadius: AppRadius.br16),
+                      hintText: 'مثلاً: غداء مع الشباب',
+                      prefixIcon: const Icon(Icons.notes_rounded),
+                      filled: true,
+                      fillColor: theme.colorScheme.surface,
+                      border: const OutlineInputBorder(
+                        borderRadius: AppRadius.br12,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: AppRadius.br12,
+                        borderSide: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.s20),
@@ -767,7 +733,7 @@ class _TransactionEditorScreenState
                         ? null
                         : _save,
                   ),
-                  const SizedBox(height: AppSpacing.s12),
+                  const SizedBox(height: AppSpacing.s8),
                 ],
               ),
             );
@@ -780,33 +746,253 @@ class _TransactionEditorScreenState
         : editor;
   }
 
+  Widget _sectionLabel(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.s8),
+    child: Text(
+      text,
+      style: theme.textTheme.labelMedium?.copyWith(
+        color: context.finance.textMuted,
+      ),
+    ),
+  );
+
+  Widget _pillButton({
+    required ThemeData theme,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.br12,
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.br12,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.s12,
+            vertical: AppSpacing.s12,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: AppSpacing.s8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _accountChips({
+    required List<FinancialAccount> accounts,
+    required String? selectedId,
+    required ValueChanged<String> onSelected,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Wrap(
+      spacing: AppSpacing.s8,
+      runSpacing: AppSpacing.s8,
+      children: [
+        for (final acc in accounts)
+          Builder(
+            builder: (context) {
+              final selected = acc.id == selectedId;
+              return Material(
+                color: selected ? context.finance.surfaceMint : scheme.surface,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: selected ? scheme.primary : scheme.outlineVariant,
+                    width: selected ? 1.4 : 1,
+                  ),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => onSelected(acc.id),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s12,
+                      vertical: AppSpacing.s8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.account_balance_wallet_outlined,
+                          size: 16,
+                          color: selected
+                              ? scheme.primary
+                              : context.finance.textMuted,
+                        ),
+                        const SizedBox(width: AppSpacing.s6),
+                        Flexible(
+                          child: Text(
+                            acc.archived ? '${acc.name} (مؤرشف)' : acc.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: selected ? scheme.primary : null,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _categoryGrid(ThemeData theme, List<Category> categories) {
+    if (categories.isEmpty) {
+      return Text(
+        'لا توجد تصنيفات متاحة لهذا النوع.',
+        style: theme.textTheme.bodySmall,
+      );
+    }
+    // ارتفاع ثابت يتسع لسطرين من الاسم مع تكبير الخط.
+    final tileHeight =
+        64 + MediaQuery.textScalerOf(context).scale(2 * 16).toDouble();
+    return GridView(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: AppSpacing.s8,
+        crossAxisSpacing: AppSpacing.s8,
+        mainAxisExtent: tileHeight,
+      ),
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      children: [
+        for (final cat in categories)
+          Builder(
+            builder: (context) {
+              final isSelected = cat.id == _selectedCategoryId;
+              final color = CategoryIcons.getColor(cat.colorToken, theme);
+              return Material(
+                color: isSelected
+                    ? color.withValues(alpha: 0.12)
+                    : theme.colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.br16,
+                  side: BorderSide(
+                    color: isSelected
+                        ? color
+                        : theme.colorScheme.outlineVariant,
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: AppRadius.br16,
+                  onTap: () => setState(() => _selectedCategoryId = cat.id),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.s6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIconTile(
+                          icon: CategoryIcons.getIcon(cat.iconKey),
+                          color: color,
+                          size: 38,
+                        ),
+                        const SizedBox(height: AppSpacing.s4),
+                        Text(
+                          cat.archived ? '${cat.name} (مؤرشف)' : cat.name,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: isSelected
+                                ? color
+                                : theme.colorScheme.onSurface,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            height: 1.25,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
   Widget _buildTypeSegment({
     required String title,
+    required IconData icon,
     required TransactionType type,
     required ThemeData theme,
   }) {
     final isSelected = _selectedType == type;
+    final f = context.finance;
+    final (Color fg, Color bg) = switch (type) {
+      TransactionType.expense => (f.expense, f.expenseSoft),
+      TransactionType.income => (f.income, f.incomeSoft),
+      TransactionType.transfer => (f.transfer, f.transferSoft),
+    };
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedType = type;
-            _selectedCategoryId = null;
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isSelected ? theme.colorScheme.primary : Colors.transparent,
-            borderRadius: AppRadius.br12,
-          ),
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: isSelected ? theme.colorScheme.onPrimary : null,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        child: GestureDetector(
+          onTap: () {
+            setState(() {
+              _selectedType = type;
+              _selectedCategoryId = null;
+            });
+          },
+          child: AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.fast),
+            curve: AppMotion.curveDefault,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: isSelected ? bg : theme.colorScheme.surface,
+              borderRadius: AppRadius.br12,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: isSelected ? fg : f.textMuted),
+                  const SizedBox(width: AppSpacing.s4),
+                  Text(
+                    title,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: isSelected ? fg : f.textMuted,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -223,6 +223,15 @@ class SettingsController extends AsyncNotifier<AppSettings> {
     await _saveFcmSettings(current.copyWith(fcmPushEnabled: enabled));
   }
 
+  /// تحديث عام لأي حقل (مفتاح الذكاء الاصطناعي، المحرك الصوتي، نقاط الدخول...).
+  Future<void> updateWith(AppSettings Function(AppSettings) change) async {
+    final current = state.value ?? await future;
+    if (!ref.mounted) return;
+    final updated = change(current);
+    state = AsyncData(updated);
+    await ref.read(appSettingsRepositoryProvider).saveSettings(updated);
+  }
+
   /// إعادة تعيين الإعدادات بالكامل إلى الوضع الافتراضي
   Future<void> resetSettings() async {
     await _saveFcmSettings(AppSettings.defaultSettings);

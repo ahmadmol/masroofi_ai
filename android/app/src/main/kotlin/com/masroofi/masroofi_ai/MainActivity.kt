@@ -2,7 +2,9 @@ package com.masroofi.masroofi_ai
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.PersistableBundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,10 +16,34 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     private var diagnosticPlayer: MediaPlayer? = null
     private val documents = DocumentsChannel(this)
+    private val homeEntry = HomeEntryChannel(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // قبل super.onCreate حتى يكون الإجراء المعلّق جاهزًا عند تهيئة المحرّك.
+        homeEntry.onCreate(savedInstanceState, intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        homeEntry.onNewIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        homeEntry.onSaveInstanceState(outState)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        homeEntry.unregister()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         documents.register(flutterEngine.dartExecutor.binaryMessenger)
+        homeEntry.register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masroofi/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method == "installedVersion") {

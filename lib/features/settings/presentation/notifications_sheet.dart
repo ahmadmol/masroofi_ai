@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/design_system/components/app_card.dart';
 import '../../../core/design_system/components/app_empty_state.dart';
@@ -122,27 +123,17 @@ class NotificationsSheet extends ConsumerWidget {
   Widget _buildNotificationCard(BuildContext context, NotificationItem item) {
     final theme = Theme.of(context);
 
-    Color iconColor;
-    Color bgColor;
-
-    switch (item.type) {
-      case NotificationType.budgetAlert:
-        iconColor = Colors.orange;
-        bgColor = Colors.orange.withValues(alpha: 0.1);
-        break;
-      case NotificationType.debtDueAlert:
-        iconColor = Colors.red;
-        bgColor = Colors.red.withValues(alpha: 0.1);
-        break;
-      case NotificationType.dailyReminder:
-        iconColor = theme.colorScheme.primary;
-        bgColor = theme.colorScheme.primary.withValues(alpha: 0.1);
-        break;
-      case NotificationType.systemNotice:
-        iconColor = Colors.blue;
-        bgColor = Colors.blue.withValues(alpha: 0.1);
-        break;
-    }
+    final f = context.finance;
+    final (Color iconColor, Color bgColor) = switch (item.type) {
+      NotificationType.budgetAlert => (f.warning, f.warningSoft),
+      NotificationType.debtDueAlert => (f.expense, f.expenseSoft),
+      NotificationType.dailyReminder => (
+          theme.colorScheme.primary,
+          f.surfaceMint,
+        ),
+      NotificationType.systemNotice => (f.transfer, f.transferSoft),
+      NotificationType.transactionLogged => (f.gold, f.goldSoft),
+    };
 
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.s12),

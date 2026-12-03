@@ -17,10 +17,11 @@ import '../data/voice_draft_store.dart';
 import '../data/local_audio_recorder_service.dart';
 import '../../categories/domain/category.dart';
 import '../../transactions/domain/financial_transaction.dart';
-import '../domain/arabic_financial_parser.dart';
+import '../data/gemini_client.dart';
+import '../data/voice_analysis_service.dart';
 import '../domain/confirm_voice_candidates_use_case.dart';
 import '../domain/extraction_candidate.dart';
-import 'voice_capture_controller.dart';
+import 'voice_providers.dart';
 
 final voiceDraftDirectoryProvider = Provider<Future<Directory>>(
   (_) => getApplicationSupportDirectory(),
@@ -205,32 +206,36 @@ class VoiceDrafts extends AsyncNotifier<List<VoiceDraft>> {
   Future<void> _process(VoiceDraft draft, RecordedAudio audio) async {
     try {
       if (!ref.mounted) return;
-      final result = await ref
-          .read(speechTranscriptionEngineProvider)
-          .transcribe(audio);
-      if (result.captureId != draft.id) {
-        await _save(draft.copyWith(status: VoiceDraftStatus.failed));
-        return;
-      }
-      if (!result.isSuccessful) {
-        final status = switch (result.errorCode) {
-          null => VoiceDraftStatus.unclearTranscript,
-          'MODEL_NOT_READY' => VoiceDraftStatus.waitingForModel,
-          _ => VoiceDraftStatus.failed,
-        };
-        await _save(draft.copyWith(status: status));
+      final ctx = await buildVoiceContext(
+        ref,
+        captureId: draft.id,
+        nowLocal: draft.createdAt.toLocal(),
+      );
+      final VoiceAnalysisResult result;
+      try {
+        result = await ref
+            .read(voiceAnalysisServiceProvider)
+            .analyzeAudio(audio.filePath, ctx);
+      } on AiFailure catch (e) {
+        await _save(
+          draft.copyWith(
+            status: e is AiNetworkFailure || e is AiMissingKey
+                ? VoiceDraftStatus.waitingForModel
+                : VoiceDraftStatus.failed,
+          ),
+        );
         return;
       }
       final transcribed = draft.copyWith(
-        raw: result.rawTranscript ?? result.transcript,
+        raw: result.transcript,
         text: result.transcript,
         status: VoiceDraftStatus.incomplete,
       );
-      final List<ExtractionCandidate> candidates;
-      try {
-        candidates = await extract(transcribed, result.transcript);
-      } catch (_) {
-        await _save(transcribed);
+      final candidates = result.candidates;
+      if (candidates.isEmpty) {
+        await _save(
+          transcribed.copyWith(status: VoiceDraftStatus.unclearTranscript),
+        );
         return;
       }
       final status = reviewStatus(candidates);
@@ -254,19 +259,14 @@ class VoiceDrafts extends AsyncNotifier<List<VoiceDraft>> {
     VoiceDraft draft,
     String text,
   ) async {
-    final ledger = await ref.read(ledgerReadModelProvider.future);
-    final parsed = ref
-        .read(arabicFinancialParserProvider)
-        .parse(
-          text,
-          ParsingContext(
-            nowLocal: draft.createdAt.toLocal(),
-            requireExplicitEraPerClause: true,
-            activeAccounts: ledger.activeAccounts.toList(),
-            availableCategories: ledger.categories.values.toList(),
-          ),
-          captureId: draft.id,
-        );
+    final ctx = await buildVoiceContext(
+      ref,
+      captureId: draft.id,
+      nowLocal: draft.createdAt.toLocal(),
+    );
+    final parsed = await ref
+        .read(voiceAnalysisServiceProvider)
+        .analyzeText(text, ctx);
     final previous = [...draft.candidates];
     return [
       for (final candidate in parsed.candidates)
@@ -315,6 +315,33 @@ class VoiceDrafts extends AsyncNotifier<List<VoiceDraft>> {
       await _save(draft.copyWith(status: status));
     } finally {
       _busy.remove(draft.id);
+    }
+  }
+
+  /// حذف مسودة غير معتمدة وتسجيلها الصوتي بطلب صريح من المستخدم.
+  Future<void> discard(String id) async {
+    if (!_busy.add(id)) return;
+    try {
+      final draft = state.requireValue.where((d) => d.id == id).firstOrNull;
+      if (draft == null || draft.approved) return;
+      final operation = _writes.then((_) async {
+        await _store.delete(id);
+        if (!ref.mounted) return;
+        state = AsyncData([
+          ...?state.value?.where((d) => d.id != id),
+        ]);
+      });
+      _writes = operation.catchError((Object _) {});
+      await operation;
+      try {
+        final root = AppDirectories.voiceTempDirectory(_support);
+        await LocalAudioRecorderService.deleteRecording(
+          _support,
+          p.join(root.path, id, 'recording.wav'),
+        );
+      } catch (_) {}
+    } finally {
+      _busy.remove(id);
     }
   }
 

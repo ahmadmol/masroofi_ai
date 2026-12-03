@@ -5,7 +5,8 @@ enum NotificationType {
   dailyReminder('daily_reminder', 'تذكير يومي', Icons.notifications_active_rounded),
   budgetAlert('budget_alert', 'تنبيه ميزانية', Icons.warning_amber_rounded),
   debtDueAlert('debt_alert', 'تنبيه استحقاق دين', Icons.event_note_rounded),
-  systemNotice('system_notice', 'إشعار نظام', Icons.info_outline_rounded);
+  systemNotice('system_notice', 'إشعار نظام', Icons.info_outline_rounded),
+  transactionLogged('transaction_logged', 'حركة مسجلة', Icons.receipt_long_rounded);
 
   const NotificationType(this.code, this.displayName, this.icon);
   final String code;

@@ -1,8 +1,7 @@
 import 'package:masroofi_ai/features/voice_capture/presentation/voice_drafts.dart';
 import 'dart:io';
-import '../voice_capture/voice_capture_ui_test.dart' as voice;
-import 'package:masroofi_ai/features/voice_capture/presentation/voice_capture_controller.dart';
-import 'package:masroofi_ai/features/voice_capture/presentation/voice_capture_sheet.dart';
+import '../../helpers/fake_voice.dart';
+import 'package:masroofi_ai/features/voice_capture/presentation/voice_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,10 +136,7 @@ void main() {
         overrides: [
           voiceDraftDirectoryProvider.overrideWithValue(Future.value(tempDir)),
           audioRecorderServiceProvider.overrideWithValue(
-            voice.DummyAudioRecorderService(),
-          ),
-          speechTranscriptionEngineProvider.overrideWithValue(
-            voice.DummyTranscriptionEngine(),
+            FakeAudioRecorderService(),
           ),
           appDirectoriesProvider.overrideWithValue(appDirs),
           appSettingsRepositoryProvider.overrideWithValue(repository),
@@ -154,11 +150,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    await tester.pump(const Duration(milliseconds: 500));
     // 1. التحقق من ظهور الخطوة الأولى: شاشة الترحيب
     expect(find.text('خلّي مصروفك واضح'), findsOneWidget);
     expect(find.text('ابدأ الإعداد'), findsOneWidget);
 
     // النقر على ابدأ الإعداد
+    await tester.ensureVisible(find.text('ابدأ الإعداد'));
+    await tester.pump();
     await tester.tap(find.text('ابدأ الإعداد'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -168,6 +167,8 @@ void main() {
     expect(find.text('الليرة السورية القديمة'), findsNothing);
 
     // النقر على المتابعة
+    await tester.ensureVisible(find.text('متابعة'));
+    await tester.pump();
     await tester.tap(find.text('متابعة'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
@@ -182,13 +183,16 @@ void main() {
     );
 
     // النقر على تخطي والدخول للرئيسية
+    await tester.ensureVisible(find.text('تخطي حالياً والدخول للرئيسية'));
+    await tester.pump();
     await tester.tap(find.text('تخطي حالياً والدخول للرئيسية'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 200));
 
+    await tester.pump(const Duration(milliseconds: 600));
     // 4. التحقق من الوصول للرئيسية بنجاح
-    expect(find.text('مصروفي'), findsOneWidget);
+    expect(find.text('سجّل بصوتك'), findsOneWidget);
     expect(repository._settings.onboardingCompleted, isTrue);
     expect(
       repository._settings.onboardingDraft!.openingBalanceNewQirsh,
@@ -196,23 +200,26 @@ void main() {
     );
     expect(repository._settings.onboardingDraft!.monthlyBudgetNewQirsh, 40450);
     expect(find.text('صافي الأموال'), findsOneWidget);
-    expect(find.text('إضافة بجملة'), findsOneWidget);
+    expect(find.text('بجملة'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('مصروف اليوم'), 180);
     expect(find.text('مصروف اليوم'), findsOneWidget);
     expect(find.text('دخل اليوم'), findsOneWidget);
 
-    // 5. التحقق من النقر على زر الصوت المركزي -> ظهور Sheet التوضيحي
-    final micButton = find.byTooltip('زر التسجيل الصوتي الذكي');
-    if (micButton.evaluate().isNotEmpty) {
-      await tester.tap(micButton);
-    } else {
-      await tester.tap(find.byIcon(Icons.mic_rounded).first);
-    }
+    // 5. ضغط مطوّل على زر الصوت المركزي ← بطاقة الكتابة الزجاجية
+    await tester.longPress(find.bySemanticsLabel('تسجيل صوتي'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.byType(VoiceCaptureSheet), findsOneWidget);
-    expect(find.text('ابدأ التسجيل الصوتي'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('اكتب كما تتكلم'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'دفعت تكسي 20000');
+    await tester.pump();
+    await tester.tap(find.text('حلّل'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('راجع العملية'), findsOneWidget);
+    expect(find.text('تأكيد وحفظ'), findsOneWidget);
+    await tester.tap(find.byTooltip('إغلاق').first);
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 3));
   });
 }

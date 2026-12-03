@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/notifications/local_notification_service.dart';
+import '../core/notifications/transaction_alerts_service.dart';
 import '../core/security/app_lock_gate.dart';
 import '../features/settings/presentation/settings_controller.dart';
 import 'router/app_router.dart';
@@ -15,6 +16,8 @@ class MasroofiApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(receivedPushNotificationsProvider, (_, _) {});
+    // إشعار نظام عند كل مصروف/دخل/سحب يُسجَّل (صوتياً أو يدوياً).
+    ref.listen(transactionAlertsProvider, (_, _) {});
     final settingsAsync = ref.watch(settingsControllerProvider);
     final router = ref.watch(appRouterProvider);
 

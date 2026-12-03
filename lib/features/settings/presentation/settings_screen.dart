@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'ai_voice_settings_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +14,7 @@ import '../../../core/storage/data_integrity_report.dart';
 import '../../../core/storage/local_event_store_provider.dart';
 import '../../backup_restore/data/backup_restore_service.dart';
 import '../../backup_restore/presentation/backup_restore_sheets.dart';
-import '../../voice_capture/presentation/asr_diagnostics_screen.dart';
+// (أُزيل تشخيص Whisper المحلي — الصوت يعمل الآن عبر Gemini/التعرف المباشر)
 import '../domain/app_settings.dart';
 import 'data_integrity_report_sheet.dart';
 import 'installed_version_label.dart';
@@ -124,8 +124,10 @@ class SettingsScreen extends ConsumerWidget {
         ),
         data: (settings) {
           return ListView(
-            padding: const EdgeInsets.all(AppSpacing.s16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
             children: [
+              AiVoiceSettingsSection(settings: settings),
+              const SizedBox(height: AppSpacing.s24),
               // 1. المظهر
               _buildSectionHeader(context, 'المظهر والعرض'),
               AppCard(
@@ -311,6 +313,22 @@ class SettingsScreen extends ConsumerWidget {
                           controller.updateNotificationsEnabled(val),
                     ),
                     if (settings.notificationsEnabled) ...[
+                      const Divider(),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: Icon(
+                          Icons.receipt_long_rounded,
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: const Text('إشعار عند كل حركة'),
+                        subtitle: const Text(
+                          'إشعار فوري بكل مصروف أو دخل أو سحب مع الرصيد المتبقي',
+                        ),
+                        value: settings.transactionAlertsEnabled,
+                        onChanged: (val) => controller.updateWith(
+                          (s) => s.copyWith(transactionAlertsEnabled: val),
+                        ),
+                      ),
                       const Divider(),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -545,24 +563,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    if (!kReleaseMode &&
-                        const bool.fromEnvironment(
-                          'MASROOFI_ASR_DIAGNOSTICS',
-                        )) ...[
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.developer_mode_rounded),
-                        title: const Text('وضع المطوّر'),
-                        subtitle: const Text('تشخيص الصوت المحلي'),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AsrDiagnosticsScreen(),
-                          ),
-                        ),
-                      ),
-                      const Divider(),
-                    ],
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(

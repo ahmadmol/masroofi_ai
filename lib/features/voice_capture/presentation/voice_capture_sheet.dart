@@ -1,417 +1,916 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/audio/transcription_engine.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/router/route_names.dart';
+import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/components/app_primitives.dart';
+import '../../../core/design_system/components/glass_surface.dart';
+import '../../../core/design_system/tokens/app_colors.dart';
+import '../../../core/design_system/tokens/app_motion.dart';
+import '../../../core/design_system/tokens/app_radius.dart';
+import '../../../core/design_system/tokens/app_shadows.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
-import '../domain/arabic_financial_parser.dart';
-import 'voice_capture_controller.dart';
-import 'voice_candidates_review_view.dart';
-import 'voice_drafts.dart';
+import '../../../core/money/money_amount.dart';
+import '../../../core/money/money_formatter.dart';
+import '../data/voice_analysis_service.dart';
+import 'voice_candidate_tile.dart';
+import 'voice_session_controller.dart';
 
-bool _voiceSheetOpen = false;
+bool _sheetOpen = false;
 
+/// يفتح بطاقة الإدخال الصوتي الزجاجية العائمة ويبدأ الاستماع فوراً.
+/// [startWithText] يفتحها في وضع الكتابة بدل الميكروفون.
 Future<void> showVoiceCaptureSheet(
   BuildContext context, {
   bool startWithText = false,
 }) async {
-  if (_voiceSheetOpen) return;
-  _voiceSheetOpen = true;
-  final messenger = ScaffoldMessenger.of(context);
+  if (_sheetOpen) return;
+  _sheetOpen = true;
   try {
-    final saved = await showModalBottomSheet<bool>(
+    await showGeneralDialog<void>(
       context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (_) => VoiceCaptureSheet(startWithText: startWithText),
+      barrierDismissible: false,
+      barrierLabel: 'إغلاق',
+      barrierColor: Colors.transparent,
+      transitionDuration: AppMotion.of(context, AppMotion.normal),
+      pageBuilder: (ctx, _, _) => _VoiceOverlay(startWithText: startWithText),
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: AppMotion.curveEnter);
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.08), end: Offset.zero)
+                .animate(curved),
+            child: child,
+          ),
+        );
+      },
     );
-    if (saved == true && messenger.mounted) {
-      messenger.showSnackBar(const SnackBar(content: Text('تم حفظ الحركات')));
-    }
   } finally {
-    _voiceSheetOpen = false;
+    _sheetOpen = false;
   }
 }
 
-class VoiceCaptureSheet extends ConsumerStatefulWidget {
-  const VoiceCaptureSheet({super.key, this.startWithText = false});
-
+class _VoiceOverlay extends ConsumerStatefulWidget {
+  const _VoiceOverlay({required this.startWithText});
   final bool startWithText;
+
   @override
-  ConsumerState<VoiceCaptureSheet> createState() => _VoiceCaptureSheetState();
+  ConsumerState<_VoiceOverlay> createState() => _VoiceOverlayState();
 }
 
-class _VoiceCaptureSheetState extends ConsumerState<VoiceCaptureSheet>
-    with WidgetsBindingObserver {
+class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
+  late bool _typing = widget.startWithText;
   final _text = TextEditingController();
-  bool _starting = true, _closing = false, _allowPop = false;
+  Timer? _autoClose;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final controller = ref.read(voiceCaptureControllerProvider.notifier);
-      controller.reset();
-      if (widget.startWithText) {
-        controller.switchToManualTextInput();
-      } else {
-        await controller.startRecording();
-      }
-      if (mounted) setState(() => _starting = false);
-    });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused &&
-        ref.read(voiceCaptureControllerProvider).isRecording) {
-      unawaited(_finish());
+    if (!_typing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(voiceSessionProvider.notifier).start();
+      });
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _autoClose?.cancel();
     _text.dispose();
     super.dispose();
   }
 
-  void _preview() {
-    final ledger = ref.read(ledgerReadModelProvider).value;
-    if (ledger == null) return;
-    final state = ref.read(voiceCaptureControllerProvider);
-    FocusScope.of(context).unfocus();
-    ref
-        .read(voiceCaptureControllerProvider.notifier)
-        .previewTranscript(
-          ParsingContext(
-            nowLocal: DateTime.now(),
-            requireExplicitEraPerClause: true,
-            assumeNewSypForTypedDigits:
-                state.isTranscriptManuallyEntered && state.recordedAudio == null,
-            defaultAccountId: ledger.primaryAccount?.id,
-            activeAccounts: ledger.activeAccounts.toList(),
-            availableCategories: ledger.categories.values.toList(),
-          ),
-        );
-  }
-
-  Future<void> _finish() async {
-    await ref.read(voiceCaptureControllerProvider.notifier).stopRecording();
-  }
-
   Future<void> _close() async {
-    if (_closing || _starting) return;
-    final state = ref.read(voiceCaptureControllerProvider);
-    if (state.stage == VoiceFlowStage.transcribing ||
-        state.stage == VoiceFlowStage.committing) {
-      return;
-    }
-    _closing = true;
-    try {
-      final controller = ref.read(voiceCaptureControllerProvider.notifier);
-      final audio = state.recordedAudio;
-      if (audio != null && state.commitResult?.isFullSuccess != true) {
-        await ref
-            .read(voiceDraftsProvider.notifier)
-            .saveForLater(
-              audio,
-              needsModel: state.modelStatus != OfflineModelStatus.ready,
-              unclearTranscript: state.hasUnclearTranscript,
-              text: state.transcript,
-              raw: state.rawAsrTranscript,
-            );
-        controller.reset();
-      } else {
-        await controller.cancelRecording();
-      }
-      if (!mounted) return;
-      setState(() => _allowPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop(false);
-      });
-    } catch (_) {
-      _closing = false;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر إلغاء التسجيل؛ حاول مجدداً')),
-        );
-      }
-    }
+    await ref.read(voiceSessionProvider.notifier).cancel();
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(voiceCaptureControllerProvider);
-    ref.listen(voiceCaptureControllerProvider, (previous, next) {
-      if (next.stage == VoiceFlowStage.editingTranscript &&
-          previous?.stage == VoiceFlowStage.transcribing) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          final current = ref.read(voiceCaptureControllerProvider);
-          if (current.stage != VoiceFlowStage.editingTranscript ||
-              current.captureId != next.captureId ||
-              current.transcript != next.transcript) {
-            return;
-          }
-          _text.text = next.transcript;
-          if (next.transcript.trim().isNotEmpty) _preview();
+    final state = ref.watch(voiceSessionProvider);
+    ref.listen(voiceSessionProvider.select((s) => s.phase), (prev, next) {
+      if (next == VoicePhase.saved) {
+        HapticFeedback.mediumImpact();
+        _autoClose = Timer(const Duration(milliseconds: 1600), () {
+          if (mounted) Navigator.of(context).pop();
         });
-      }
-      if (next.stage == VoiceFlowStage.committed &&
-          next.commitResult?.isFullSuccess == true) {
-        setState(() => _allowPop = true);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) Navigator.of(context).pop(true);
-        });
+      } else if (next == VoicePhase.review) {
+        HapticFeedback.lightImpact();
       }
     });
-    final busy =
-        _starting ||
-        state.stage == VoiceFlowStage.transcribing ||
-        state.stage == VoiceFlowStage.committing;
-    final reviewing =
-        state.stage == VoiceFlowStage.editingTranscript ||
-        state.stage == VoiceFlowStage.reviewingCandidates ||
-        state.stage == VoiceFlowStage.committing ||
-        state.stage == VoiceFlowStage.committed;
-    final theme = Theme.of(context);
+
+    final media = MediaQuery.of(context);
+    final expanded = state.phase == VoicePhase.review ||
+        state.phase == VoicePhase.saving;
+
     return PopScope(
-      canPop: _allowPop,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(_close());
+        if (!didPop) _close();
       },
-      child: AnimatedPadding(
-        duration: MediaQuery.of(context).disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: FractionallySizedBox(
-          heightFactor: .92,
-          child: Material(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            color: theme.colorScheme.surfaceContainer,
-            clipBehavior: Clip.antiAlias,
-            child: SafeArea(
-              top: false,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 8, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            widget.startWithText
-                                ? 'إضافة بجملة'
-                                : 'إضافة بالصوت',
-                            style: const TextStyle(fontSize: 20),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'إلغاء',
-                          onPressed: busy ? null : _close,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
+      child: Stack(
+        children: [
+          // خلفية ضبابية معتمة تغطي التطبيق
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: state.phase == VoicePhase.listening ? null : _close,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.35),
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                media.padding.top + 24,
+                12,
+                media.viewInsets.bottom + media.padding.bottom + 12,
+              ),
+              child: AnimatedSize(
+                duration: AppMotion.of(context, AppMotion.normal),
+                curve: AppMotion.curveEnter,
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 520,
+                    maxHeight: media.size.height * (expanded ? 0.86 : 0.8),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: GlassSurface(
+                      borderRadius: AppRadius.br28,
+                      blurSigma: 24,
+                      tint: AppColors.brand.withValues(alpha: 0.04),
+                      child: expanded
+                          ? _phaseView(context, state)
+                          : SingleChildScrollView(
+                              child: _typing && state.phase == VoicePhase.idle
+                                  ? _typingView(context)
+                                  : _phaseView(context, state),
+                            ),
                     ),
                   ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (busy) ...[
-                            const LinearProgressIndicator(),
-                            const SizedBox(height: 16),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _starting
-                                    ? (widget.startWithText
-                                          ? 'جارٍ التجهيز…'
-                                          : 'جارٍ فتح الميكروفون…')
-                                    : state.stage == VoiceFlowStage.committing
-                                    ? 'جارٍ الحفظ…'
-                                    : 'جارٍ تجهيز الحركة…',
-                              ),
-                            ),
-                          ],
-                          if (state.isRecording) ...[
-                            Icon(
-                              Icons.mic_rounded,
-                              size: 72,
-                              color: theme.colorScheme.primary,
-                            ),
-                            Semantics(
-                              liveRegion: true,
-                              child: const Text(
-                                'التسجيل جارٍ',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            Text(
-                              '${state.recordingDuration.inMinutes.toString().padLeft(2, '0')}:${(state.recordingDuration.inSeconds % 60).toString().padLeft(2, '0')}',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.headlineMedium,
-                            ),
-                            SizedBox(
-                              height: 64,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: List.generate(
-                                  15,
-                                  (i) => AnimatedContainer(
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 100),
-                                    width: 4,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                    ),
-                                    height:
-                                        8 +
-                                        48 *
-                                            state.amplitude *
-                                            (1 - (i - 7).abs() / 10),
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.primary,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            FilledButton.icon(
-                              onPressed: _finish,
-                              icon: const Icon(Icons.stop),
-                              label: const Text('إنهاء'),
-                            ),
-                            TextButton(
-                              onPressed: _close,
-                              child: const Text('إلغاء'),
-                            ),
-                          ],
-                          if (state.errorMessage != null)
-                            Text(
-                              state.errorMessage!,
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          if (!busy &&
-                              state.recordedAudio != null &&
-                              state.errorMessage != null &&
-                              state.commitResult == null) ...[
-                            TextButton.icon(
-                              onPressed: () => ref
-                                  .read(voiceCaptureControllerProvider.notifier)
-                                  .transcribeExistingAudio(
-                                    state.recordedAudio!,
-                                  ),
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('إعادة تفريغ التسجيل'),
-                            ),
-                            TextButton.icon(
-                              onPressed: _close,
-                              icon: const Icon(Icons.save_outlined),
-                              label: const Text('حفظ التسجيل كمسودة'),
-                            ),
-                          ],
-                          if (reviewing && !busy) ...[
-                            if (!widget.startWithText)
-                              const Text('راجع النص والمبلغ قبل الحفظ.'),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _text,
-                              autofocus: widget.startWithText,
-                              minLines: 2,
-                              maxLines: 5,
-                              decoration: InputDecoration(
-                                labelText: widget.startWithText
-                                    ? 'اكتب الحركة'
-                                    : 'النص القابل للتعديل',
-                                hintText: widget.startWithText
-                                    ? 'دفعت 2500 مواصلات'
-                                    : null,
-                                border: const OutlineInputBorder(),
-                              ),
-                              onChanged: (value) {
-                                ref
-                                    .read(
-                                      voiceCaptureControllerProvider.notifier,
-                                    )
-                                    .updateTranscript(value);
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            if (state.stage ==
-                                VoiceFlowStage.reviewingCandidates)
-                              const VoiceCandidatesReviewView(embedded: true)
-                            else
-                              FilledButton(
-                                onPressed: state.transcript.trim().isEmpty
-                                    ? null
-                                    : _preview,
-                                child: const Text('عرض الحركات للمراجعة'),
-                              ),
-                          ],
-                          if (!widget.startWithText &&
-                              !busy &&
-                              !state.isRecording &&
-                              (state.recordedAudio == null ||
-                                  state.errorMessage == null)) ...[
-                            TextButton.icon(
-                              onPressed: () async {
-                                await ref
-                                    .read(
-                                      voiceCaptureControllerProvider.notifier,
-                                    )
-                                    .cancelRecording();
-                                if (!mounted) return;
-                                setState(() => _starting = true);
-                                await ref
-                                    .read(
-                                      voiceCaptureControllerProvider.notifier,
-                                    )
-                                    .startRecording();
-                                if (mounted) {
-                                  setState(() => _starting = false);
-                                }
-                              },
-                              icon: const Icon(Icons.mic),
-                              label: const Text('إعادة التسجيل'),
-                            ),
-                            if (!reviewing)
-                              TextButton(
-                                onPressed: () {
-                                  ref
-                                      .read(
-                                        voiceCaptureControllerProvider.notifier,
-                                      )
-                                      .switchToManualTextInput();
-                                  _text.clear();
-                                },
-                                child: const Text('اكتب النص يدوياً'),
-                              ),
-                          ],
-                        ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, String title, {Widget? badge}) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 8, 4),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: AppColors.gold,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            )),
+          ),
+          ?badge,
+          IconButton(
+            tooltip: 'إغلاق',
+            onPressed: _close,
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _phaseView(BuildContext context, VoiceSessionState s) {
+    return switch (s.phase) {
+      VoicePhase.idle || VoicePhase.preparing => _listening(context, s, preparing: true),
+      VoicePhase.listening => _listening(context, s),
+      VoicePhase.processing => _processing(context, s),
+      VoicePhase.review || VoicePhase.saving => _review(context, s),
+      VoicePhase.saved => _saved(context, s),
+      VoicePhase.error => _error(context, s),
+    };
+  }
+
+  // ───────────────────────────── الاستماع ─────────────────────────────
+
+  Widget _listening(BuildContext context, VoiceSessionState s,
+      {bool preparing = false}) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    final secs = s.elapsed.inSeconds;
+    final live = s.mode == CaptureMode.liveText;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _header(
+          context,
+          preparing ? 'لحظة…' : 'أسمعك الآن',
+          badge: preparing
+              ? null
+              : AppStatusBadge(
+                  label: live ? 'تعرّف مباشر' : 'ذكاء اصطناعي',
+                  tone: live ? BadgeTone.brand : BadgeTone.gold,
+                  icon: live ? Icons.graphic_eq_rounded : Icons.auto_awesome,
+                  dense: true,
+                ),
+        ),
+        const SizedBox(height: 8),
+        _Orb(level: s.level, active: !preparing),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 36,
+          child: _Waveform(levels: s.levels, color: theme.colorScheme.primary),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${(secs ~/ 60)}:${(secs % 60).toString().padLeft(2, '0')}',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: f.textMuted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+          child: AnimatedSwitcher(
+            duration: AppMotion.fast,
+            child: Text(
+              s.liveText.isNotEmpty
+                  ? s.liveText
+                  : 'قل مثلاً: «دفعت تكسي عشرين ألف وأكلت شاورما بعشرة»',
+              key: ValueKey(s.liveText.isEmpty),
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: s.liveText.isNotEmpty
+                  ? theme.textTheme.titleMedium
+                  : theme.textTheme.bodyMedium?.copyWith(color: f.textMuted),
+            ),
+          ),
+        ),
+        Text(
+          live
+              ? 'قل «خلص» أو اضغط إيقاف عند الانتهاء'
+              : 'يتوقف تلقائياً عند سكوتك أو اضغط إيقاف',
+          style: theme.textTheme.labelSmall,
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Row(
+            children: [
+              _RoundAction(
+                icon: Icons.keyboard_rounded,
+                label: 'اكتب',
+                onTap: () async {
+                  await ref.read(voiceSessionProvider.notifier).cancel();
+                  setState(() => _typing = true);
+                },
+              ),
+              const Spacer(),
+              _StopButton(
+                enabled: !preparing,
+                onTap: () => ref.read(voiceSessionProvider.notifier).stop(),
+              ),
+              const Spacer(),
+              _RoundAction(
+                icon: Icons.close_rounded,
+                label: 'إلغاء',
+                onTap: _close,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────────── المعالجة ─────────────────────────────
+
+  Widget _processing(BuildContext context, VoiceSessionState s) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _header(context, 'أفهم كلامك…'),
+        const SizedBox(height: 12),
+        const _ThinkingOrb(),
+        const SizedBox(height: 16),
+        if (s.transcript.isNotEmpty || s.liveText.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              '«${s.transcript.isNotEmpty ? s.transcript : s.liveText}»',
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+        const SizedBox(height: 6),
+        Text(
+          s.mode == CaptureMode.aiAudio
+              ? 'أستخرج المبالغ والتصنيفات بالذكاء الاصطناعي'
+              : 'أحلل الجملة وأستخرج العمليات',
+          style: theme.textTheme.labelSmall,
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  // ───────────────────────────── المراجعة ─────────────────────────────
+
+  Widget _review(BuildContext context, VoiceSessionState s) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    final ledger = ref.watch(ledgerReadModelProvider).asData?.value;
+    final accounts = ledger?.activeAccounts ?? const [];
+    final categories =
+        ledger?.categories.values.where((c) => !c.archived).toList() ?? const [];
+    final controller = ref.read(voiceSessionProvider.notifier);
+    final total = s.included
+        .where((c) => c.amountNewSypQirsh != null)
+        .fold<int>(0, (sum, c) => sum + c.amountNewSypQirsh!);
+    final n = s.included.length;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(
+          context,
+          n == 1 ? 'راجع العملية' : 'راجع $n عمليات',
+          badge: s.source == null
+              ? null
+              : AppStatusBadge(
+                  label: s.source!.label,
+                  tone: s.source == AnalysisSource.ai
+                      ? BadgeTone.gold
+                      : BadgeTone.brand,
+                  icon: s.source == AnalysisSource.ai
+                      ? Icons.auto_awesome
+                      : Icons.offline_bolt_outlined,
+                  dense: true,
+                ),
+        ),
+        if (s.transcript.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+            child: Text(
+              '«${s.transcript}»',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+        if (s.notice != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: f.warningSoft,
+                borderRadius: AppRadius.br12,
+              ),
+              child: Text(s.notice!, style: theme.textTheme.bodySmall),
+            ),
+          ),
+        Flexible(
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: s.candidates.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, i) {
+              final c = s.candidates[i];
+              return FadeSlideIn(
+                index: i,
+                child: VoiceCandidateTile(
+                  key: ValueKey(c.candidateId),
+                  candidate: c,
+                  accounts: accounts,
+                  categories: categories,
+                  onChanged: controller.updateCandidate,
+                  onRemove: () => controller.removeCandidate(c.candidateId),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (n > 1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Text('المجموع', style: theme.textTheme.labelLarge),
+                      const Spacer(),
+                      Text(
+                        MoneyFormatter.format(
+                          amount: MoneyAmount.fromQirsh(total),
+                          abbreviateCurrency: true,
+                        ),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+              if (!s.canConfirm && s.included.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'أكمل الحقول المعلّمة باللون البرتقالي قبل الحفظ',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(color: f.warning),
+                  ),
+                ),
+              Row(
+                children: [
+                  IconButton.outlined(
+                    tooltip: 'سجّل من جديد',
+                    onPressed: s.phase == VoicePhase.saving
+                        ? null
+                        : () => controller.start(),
+                    icon: const Icon(Icons.mic_rounded),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppButton.filled(
+                      onPressed: s.canConfirm ? controller.confirm : null,
+                      isLoading: s.phase == VoicePhase.saving,
+                      isFullWidth: true,
+                      icon: const Icon(Icons.check_rounded, size: 20),
+                      label: n <= 1 ? 'تأكيد وحفظ' : 'حفظ الكل ($n)',
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────────── تم الحفظ ─────────────────────────────
+
+  Widget _saved(BuildContext context, VoiceSessionState s) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.4, end: 1),
+            duration: AppMotion.of(context, AppMotion.slow),
+            curve: Curves.elasticOut,
+            builder: (context, v, child) => Transform.scale(scale: v, child: child),
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                gradient: f.brandGradient,
+                shape: BoxShape.circle,
+                boxShadow: AppShadows.glow(AppColors.brand),
+              ),
+              child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            s.savedCount == 1 ? 'تم الحفظ' : 'تم حفظ ${s.savedCount} عمليات',
+            style: theme.textTheme.titleLarge,
+          ),
+          if (s.savedExpenseQirsh > 0)
+            Text(
+              'مصروف ${MoneyFormatter.format(amount: MoneyAmount.fromQirsh(s.savedExpenseQirsh), abbreviateCurrency: true)}',
+              style: theme.textTheme.bodyMedium?.copyWith(color: f.textMuted),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────────── الخطأ ─────────────────────────────
+
+  Widget _error(BuildContext context, VoiceSessionState s) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    final controller = ref.read(voiceSessionProvider.notifier);
+    final needsKey = (s.error ?? '').contains('مفتاح');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(context, 'لم يكتمل'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppIconTile(
+                icon: Icons.mic_off_rounded,
+                color: f.warning,
+                background: f.warningSoft,
+                size: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(s.error ?? '', style: theme.textTheme.bodyMedium),
+              ),
+            ],
+          ),
+        ),
+        if (s.transcript.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            child: Text('«${s.transcript}»', style: theme.textTheme.bodySmall),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (s.canRetry)
+                AppButton.filled(
+                  onPressed: controller.retry,
+                  isFullWidth: true,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: 'حاول مرة أخرى',
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton.tonal(
+                      onPressed: () async {
+                        await controller.cancel();
+                        setState(() => _typing = true);
+                      },
+                      icon: const Icon(Icons.keyboard_rounded, size: 18),
+                      label: 'اكتبها',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: needsKey
+                        ? AppButton.outlined(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              GoRouter.of(context).push(RouteNames.settings);
+                            },
+                            label: 'الإعدادات',
+                          )
+                        : AppButton.outlined(
+                            onPressed: () => controller.start(
+                              forceMode: s.mode == CaptureMode.aiAudio
+                                  ? CaptureMode.liveText
+                                  : null,
+                            ),
+                            label: s.mode == CaptureMode.aiAudio
+                                ? 'تعرّف بالهاتف'
+                                : 'سجّل مجدداً',
+                          ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────────── الكتابة ─────────────────────────────
+
+  Widget _typingView(BuildContext context) {
+    final theme = Theme.of(context);
+    void submit() {
+      final t = _text.text.trim();
+      if (t.isEmpty) return;
+      FocusScope.of(context).unfocus();
+      ref.read(voiceSessionProvider.notifier).analyzeTyped(t);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(context, 'اكتب كما تتكلم'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: TextField(
+            controller: _text,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 4,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => submit(),
+            decoration: const InputDecoration(
+              hintText: 'مثلاً: اشتريت خبز بخمس تلاف وقبضت راتب مليون',
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: Text(
+            'تقدر تكتب أكثر من عملية بجملة وحدة. «قديمة» تعني قسمة المبلغ على 100.',
+            style: theme.textTheme.labelSmall,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              IconButton.outlined(
+                tooltip: 'تسجيل صوتي',
+                onPressed: () {
+                  setState(() => _typing = false);
+                  ref.read(voiceSessionProvider.notifier).start();
+                },
+                icon: const Icon(Icons.mic_rounded),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: _text,
+                  builder: (context, v, _) => AppButton.filled(
+                    onPressed: v.text.trim().isEmpty ? null : submit,
+                    isFullWidth: true,
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: 'حلّل',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────────── عناصر بصرية ─────────────────────────────
+
+/// كرة الميكروفون: تتمدد حلقاتها مع شدة الصوت.
+class _Orb extends StatelessWidget {
+  const _Orb({required this.level, required this.active});
+  final double level;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = context.finance;
+    final l = active ? level.clamp(0.0, 1.0) : 0.0;
+    return SizedBox(
+      width: 150,
+      height: 150,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          for (var i = 2; i >= 0; i--)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: 92 + (i + 1) * 14 * (0.35 + l),
+              height: 92 + (i + 1) * 14 * (0.35 + l),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.brand.withValues(alpha: 0.07 - i * 0.015),
+                border: i == 0
+                    ? Border.all(color: f.gold.withValues(alpha: 0.4))
+                    : null,
+              ),
+            ),
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: f.brandGradient,
+              border: Border.all(color: AppColors.goldLight, width: 2),
+              boxShadow: AppShadows.glow(AppColors.brand, alpha: 0.45),
+            ),
+            child: active
+                ? const Icon(Icons.mic_rounded, color: Colors.white, size: 40)
+                : const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThinkingOrb extends StatefulWidget {
+  const _ThinkingOrb();
+  @override
+  State<_ThinkingOrb> createState() => _ThinkingOrbState();
+}
+
+class _ThinkingOrbState extends State<_ThinkingOrb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = context.finance;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        return SizedBox(
+          width: 96,
+          height: 96,
+          child: CustomPaint(
+            painter: _ArcPainter(_c.value, f.gold, AppColors.brand),
+            child: Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: f.brandGradient,
+                ),
+                child: const Icon(Icons.auto_awesome, color: Colors.white),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ArcPainter extends CustomPainter {
+  _ArcPainter(this.t, this.gold, this.brand);
+  final double t;
+  final Color gold;
+  final Color brand;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    p.color = brand.withValues(alpha: 0.15);
+    canvas.drawArc(rect.deflate(4), 0, math.pi * 2, false, p);
+    p.color = gold;
+    canvas.drawArc(rect.deflate(4), t * math.pi * 2, math.pi * 0.7, false, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ArcPainter old) => old.t != t;
+}
+
+class _Waveform extends StatelessWidget {
+  const _Waveform({required this.levels, required this.color});
+  final List<double> levels;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    const bars = 32;
+    final data = List<double>.generate(bars, (i) {
+      final idx = levels.length - bars + i;
+      return idx >= 0 ? levels[idx] : 0.0;
+    });
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final v in data)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            margin: const EdgeInsets.symmetric(horizontal: 1.5),
+            width: 3.5,
+            height: 4 + 30 * math.pow(v.clamp(0.0, 1.0), 1.6).toDouble(),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.35 + 0.65 * v),
+              borderRadius: AppRadius.brPill,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _StopButton extends StatelessWidget {
+  const _StopButton({required this.onTap, this.enabled = true});
+  final VoidCallback onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = context.finance;
+    return Semantics(
+      button: true,
+      label: 'إيقاف التسجيل والتحليل',
+      child: GestureDetector(
+        onTap: enabled
+            ? () {
+                HapticFeedback.mediumImpact();
+                onTap();
+              }
+            : null,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1 : 0.4,
+          duration: AppMotion.fast,
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: f.expense,
+              boxShadow: AppShadows.glow(f.expense, alpha: 0.4),
+            ),
+            child: Center(
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          onPressed: onTap,
+          icon: Icon(icon),
+          style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+        ),
+        const SizedBox(height: 2),
+        Text(label, style: theme.textTheme.labelSmall),
+      ],
     );
   }
 }

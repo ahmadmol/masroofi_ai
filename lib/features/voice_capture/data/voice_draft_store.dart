@@ -160,4 +160,13 @@ class VoiceDraftStore {
     await temporary.writeAsString(jsonEncode(draft.toJson()), flush: true);
     await temporary.rename(path);
   }
+
+  /// حذف مسودة (ملف JSON فقط؛ الصوت يُحذف عبر خدمة التسجيل الآمنة).
+  Future<void> delete(String id) async {
+    if (!RegExp(r'^(quick|cap)_[a-f0-9-]+$').hasMatch(id)) {
+      throw ArgumentError('Invalid voice draft id');
+    }
+    final file = File('${directory.path}/$id.json');
+    if (await file.exists()) await file.delete();
+  }
 }

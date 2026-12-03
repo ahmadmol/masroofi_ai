@@ -4,9 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="Masroofi AI"
+        android:label="مصروفي"
         android:name=".MasroofiApplication"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false">
         <activity
             android:name=".MainActivity"
@@ -58,6 +59,34 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- الإدخال الصوتي من خارج التطبيق: ويدجت الشاشة الرئيسية -->
+        <receiver
+            android:name=".VoiceWidgetProvider"
+            android:enabled="true"
+            android:exported="false"
+            android:label="@string/voice_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/voice_widget_info" />
+        </receiver>
+        <!-- الإدخال الصوتي من خارج التطبيق: بلاطة الإعدادات السريعة -->
+        <service
+            android:name=".VoiceTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_voice_mic"
+            android:label="@string/voice_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -68,6 +97,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Required by speech_to_text to discover recognition services on Android 11+. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

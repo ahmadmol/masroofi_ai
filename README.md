@@ -1,90 +1,106 @@
-# مصروفي AI — Masroofi AI
+# مصروفي — Masroofi
 
-> **English summary** — Masroofi AI is an offline-first personal finance app for the Syrian market, built with Flutter.
-> It covers accounts, transactions, budgets, debts, obligations and reports, with Arabic voice entry using on-device
-> speech recognition (sherpa-onnx), integer-based money handling for the new Syrian pound, encrypted backup and restore,
-> and a tamper-evident local event log.
+> **قول شو صرفت بلهجتك، ومصروفي بيفهم ويسجّل ويحسبلك كل شي.**
 >
-> **Stack:** Flutter · Dart · Riverpod 3 · go_router · Clean Architecture (domain / data / presentation) · Firebase Messaging · 66 test files.
-> **Status:** under active development.
+> **English summary** — Masroofi is a voice-first personal finance app for Syrian users, built with Flutter. Speak in Syrian Arabic, review the transactions, and save them **locally on your phone**. Voice entry uses Gemini when configured and can fall back to Android speech recognition and local parsing. The app tracks accounts, budgets, debts, and savings circles, with spending reports, integer-based money handling, and encrypted backups.
+>
+> **Status** — Under active development.
 
-تطبيق إدارة مالية ومصاريف شخصية ذكي موجه للسوق السوري، مبني بالكامل باستخدام Flutter بنمط Clean Architecture وتخزين محلي آمن ومحمي بدون قواعد بيانات تقليدية أو خوادم وسيطة، ومعالجة دقيقة للعملة السورية وفق المرسوم التشريعي رقم 293 لعام 2025.
-
-يستخدم الإصدار ‎1.0.0+13 الليرة السورية الجديدة ويضيف الإدخال بجملة مع مراجعة قبل الحفظ. يجمع [تقرير الإصدار](docs/PRODUCT_UPGRADE_1_0_0_13.md) نتائج الاختبارات وقياس الصوت على الهاتف وملفات التسليم.
-
----
-
-## الميزات المنجزة — المرحلة 1 (Script 01: Foundation & Architecture)
-
-- **معمارية هندسية رصينة (Clean Architecture & Riverpod 3.5):**
-  - فصل كامل للطبقات (Domain, Data, Presentation).
-  - توجيه متقدم باستخدام `GoRouter` وشريط تنقل سفلي متكيف مع زر إدخال صوتي مركزي.
-  - دعم كامل للغة العربية والاتجاه من اليمين لليسار (RTL).
-- **نظام الحسابات المالية الدقيق (Decree 293 / 2025):**
-  - وحدة التخزين الحسابية: `newSypQirsh` كأعداد صحيحة `int` قطعية، ومنع استخدام الحسابات العائمة `double`.
-  - تحويل فوري ودقيق بين الليرة القديمة والجديدة بنسبة `100:1`.
-  - الليرة الجديدة في الواجهات والتقارير، مع معادل قديم عند الحاجة إلى مرجع للتحويل.
-- **نظام تخزين محلي آمن وفوري (Zero Database Architecture):**
-  - تخزين الإعدادات ذريًا عبر `AtomicJsonFile` باستخدام تقنية استبدال الملفات المؤقتة والنسخ الاحتياطية `.bak`.
-  - سجل أحداث لا يقبل التعديل `LocalEventStore` بتنسيق JSONL مع بصمة رقمية متعاقبة `SHA-256 canonical hashing` لضمان صحة البيانات وسهولة استرجاعها.
-- **نظام تصميم عصري ومتكامل (Material 3 + Liquid Glass):**
-  - لوحة ألوان دافئة ومريحة تدعم الوضع الفاتح والداكن وتفضيلات النظام.
-  - طبوغرافيا عربية احترافية تعتمد خط Cairo وتتكيف مع إعدادات تكبير الخط الخاصة بنظام التشغيل.
-  - مكونات واجهة قابلة لإعادة الاستخدام: `AppCard`, `LiquidGlass`, `AppButton`, `AppTextField`, `AppEmptyState`, `AppStatCard`.
-- **تجربة استخدام متكاملة بدون بيانات زائفة:**
-  - شاشات تهيئة (Onboarding) من 3 خطوات توضح الخصوصية والعملة وتسمح بإدخال مسودة الرصيد.
-  - شاشة رئيسية (Dashboard) وشاشات المحافظ، وسجل العمليات، والتقارير، والإعدادات، بحالات فارغة صادقة وشفافة.
-  - حماية كاملة للخصوصية دون طلب أية صلاحيات حساسة في هذه المرحلة.
+<p align="center">
+  <b>Flutter · Riverpod 3 · Gemini (free tier) · Android widget & Quick Settings tile · Local-only storage</b>
+</p>
 
 ---
 
-## متطلبات التشغيل
+## ✨ الميزات
 
-- **Flutter SDK:** 3.44.5 أو أحدث
-- **Dart SDK:** 3.12.2 أو أحدث
-- **نظام التشغيل المدعوم للإنتاج:** Android (API 26+)
+| | |
+| --- | --- |
+| 🎙️ **إدخال صوتي ذكي** | زر مركزي يفتح بطاقة زجاجية عائمة تسمعك فوراً. قل «دفعت تكسي عشرين ألف وأكلت شاورما بعشرة» ← عمليتان جاهزتان للمراجعة والحفظ. |
+| 🤖 **ذكاء اصطناعي مجاني** | Gemini Flash‑Lite يفرّغ الصوت ويحلله باللهجة السورية في طلب واحد ويختار التصنيف والحساب والتاريخ («مبارح»). |
+| 🛑 **إيقاف طبيعي** | زر إيقاف، أو قل «خلص/وقف/stop» (التعرف المباشر)، أو اسكت ثانيتين (تسجيل الذكاء الاصطناعي). |
+| 📴 **يعمل بلا إنترنت** | بدون مفتاح أو بلا شبكة: التعرف على الكلام في الهاتف + محلل محلي قطعي (35+ سيناريو سوري مختبر). التسجيلات التي فشل تحليلها تُحفظ لإعادة المحاولة. |
+| 🏠 **من خارج التطبيق** | أداة شاشة رئيسية «سجّل مصروف» + بلاطة في الإعدادات السريعة + اختصار عند الضغط المطوّل — تفعيل/تعطيل من الإعدادات. |
+| 💰 **الليرة السورية** | عملة واحدة: قل الرقم كما هو (= جديدة)، وإذا قلت «قديمة» يُقسم على 100. الحساب بالقروش كأعداد صحيحة دون أخطاء تقريب. |
+| 📊 **تقارير** | يومي / أسبوعي / شهري، تقويم حراري للشهر، اضغط على أي يوم لتفاصيله، توزيع التصنيفات ومقارنة بالفترة السابقة. |
+| 👛 **أموالي** | الحسابات (كاش، محفظة إلكترونية…)، صافي الثروة والكاش، الديون والسلف (لي/علي وسلف العمل)، الميزانيات، **الجمعيات**، وإدارة التصنيفات. |
+| 🔔 **إشعارات** | إشعار فوري بكل مصروف/دخل/سحب مع الرصيد المتبقي، تنبيهات الميزانيات والديون، ودعم Firebase Cloud Messaging اختياري. |
+| 🔒 **خصوصية** | لا خوادم ولا حسابات. سجل أحداث محلي بسلامة SHA‑256، قفل PIN، نسخ احتياطي مشفّر، وتصدير CSV. |
 
-في نسخة مستنسخة حديثًا، انسخ `lib/firebase_options.dart.example` إلى `lib/firebase_options.dart` ثم نفّذ `flutter pub get`. تكفي القيم التجريبية لاختبارات Flutter ولبناء `qa`. لبناء `prod`، استعد إعداد FlutterFire الفعلي وملف `android/app/src/prod/google-services.json` من مصدرهما المحلي.
+## 🎙️ كيف يعمل الصوت
 
-تقارير الاختبارات المكتوبة موجودة في `docs/`. مخرجات التشخيص الخام وصور الهاتف وملفات التصدير المشار إليها في بعض التقارير محفوظة محليًا.
+```
+                ┌─────────────── مع مفتاح Gemini (افتراضي) ───────────────┐
+ Mic ─► WAV 16k ─► Gemini Flash‑Lite (صوت + تعليمات + تصنيفاتك + حساباتك)
+                    └─► JSON منظم {transcript, items[type, amount, era, category, account, day_offset, note]}
+                ┌─────────────── بدون مفتاح / بلا شبكة ────────────────┐
+ Mic ─► Android SpeechRecognizer (ar‑SY → ar‑JO → ar‑LB …، نص حي، كلمة «خلص»)
+        └─► Gemini نصي (إن توفر) أو المحلل المحلي القطعي
+                                   ▼
+            بطاقات مراجعة قابلة للتعديل ─► تأكيد ─► دفتر محلي (Idempotent)
+```
 
----
+- **قاعدة الحقبة:** النموذج يُرجع الرقم كما قيل + `era: old|new|unspecified`؛ التحويل يحدث في التطبيق فقط (`old` ÷ 100). لا تخمين.
+- **احتياط النماذج:** `gemini-3.5-flash-lite` ← `gemini-3.1-flash-lite` ← `gemini-2.5-flash-lite` تلقائياً عند عدم التوفر.
+- **أخطاء مفهومة:** مفتاح غير صالح، حد الاستخدام، منطقة غير مدعومة، انقطاع الشبكة — كلها برسائل عربية وخيار «تعرّف بالهاتف» أو «اكتبها».
+- **لا شيء يُحفظ تلقائياً:** كل عملية تمر ببطاقة مراجعة (المبلغ، النوع، التصنيف، الحساب، اليوم، الوصف).
 
-## التحقق وتشغيل الاختبارات
+### الحصول على مفتاح مجاني
 
-### 1. فحص جودة الكود
+1. افتح <https://aistudio.google.com/apikey> وسجّل الدخول بحساب Google.
+2. **Create API key** ← انسخه.
+3. في التطبيق: **الإعدادات ← الذكاء الاصطناعي والصوت ← الصق ← اختبار وحفظ**.
+
+المفتاح يُحفظ على الهاتف فقط ولا يُرسل إلا إلى Google. يمكن أيضاً تضمين مفتاحك الشخصي في بنائك الخاص:
+`flutter run --dart-define=GEMINI_API_KEY=xxxx` (لا تنشر APK يحوي مفتاحك).
+
+> ملاحظة: Google أضافت سوريا إلى المناطق المدعومة لـ Gemini API مؤخراً. إن ظهرت رسالة «غير متاحة من منطقتك» يبقى التعرف المباشر والمحلل المحلي متاحين.
+
+## 🎨 نظام التصميم
+
+دمج لغتي تطبيقي **إحسان (Zad)** و**المدرسة**: زمردي عميق مع لمسات ذهبية وخلفية كريمية، حدود 1px وظلال شبه خفية، تدرج ثلاثي للبطاقة البطلة والأزرار، شريط تنقل عائم بزر صوت مركزي، أيقونات بحاويات مصبوغة، خط Cairo، ووضع داكن مصمم بشكل مستقل. التفاصيل في [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md).
+
+## 🧱 البنية
+
+```
+lib/
+├─ app/                 # MaterialApp, router, AppShell (nav + voice + home-entry actions)
+├─ core/
+│  ├─ design_system/    # tokens (colors, finance ThemeExtension, type, motion, shadows) + components
+│  ├─ ledger/           # event-sourced projection (accounts, transactions, debts, budgets…)
+│  ├─ money/            # integer qirsh math, Syrian old/new rule, formatting
+│  ├─ notifications/    # in-app center, per-transaction system alerts, FCM adapter
+│  ├─ platform/         # HomeEntryBridge (widget / QS tile / shortcut channel)
+│  └─ storage/          # atomic JSON files + SHA-256 chained JSONL event store
+└─ features/
+   ├─ voice_capture/    # GeminiClient, VoiceAnalysisService, LiveSpeechService, session controller, glass sheet
+   ├─ dashboard/ transactions/ reports/ accounts/ debts/ budgets/ categories/ savings_circles/
+   └─ settings/ onboarding/ backup_restore/ widgets_sync/
+android/app/src/main/kotlin/…  # VoiceWidgetProvider, VoiceTileService, HomeEntryChannel
+```
+
+## 🚀 التشغيل
+
+المتطلبات: Flutter 3.44+ / Dart 3.12+، Android API 26+.
+
+```bash
+cp lib/firebase_options.dart.example lib/firebase_options.dart   # قيم تجريبية تكفي لـ qa
+flutter pub get
+flutter run --flavor qa --target lib/main_qa.dart                 # نسخة التجربة
+flutter build apk --release --flavor prod                         # يتطلب google-services.json الحقيقي
+```
+
+### الاختبارات
+
 ```bash
 flutter analyze
-```
-*(النتيجة الحالية: 0 أخطاء، 0 تحذيرات)*
-
-### 2. تشغيل حزمة الاختبارات الشاملة (Unit & Widget Tests)
-```bash
 flutter test
 ```
-اجتاز الإصدار ‎+13 ‏245 اختباراً، مع تخطي اختبار تنزيل شبكي مشروط في التشغيل الافتراضي.
 
-### 3. بناء نسخة التجربة (Debug APK)
-```bash
-flutter build apk --debug --flavor qa --target lib/main_qa.dart
-```
-الملف الناتج هو `build\app\outputs\flutter-apk\app-qa-debug.apk`.
+## 🤝 المساهمة
 
-### 4. تشغيل التطبيق
-```bash
-flutter run --flavor qa --target lib/main_qa.dart
-```
+الاقتراحات والتحسينات مرحب بها — خاصة عينات صوتية من لهجات سورية مختلفة لتحسين التعليمات والمحلل المحلي. افتح Issue أو Pull Request.
 
-لبناء الإنتاج استخدم `flutter build apk --release --flavor prod`. راجع [بروتوكول الهاتف الحقيقي](tool/device/README.md) قبل تثبيت أي APK.
+## 📄 الرخصة والخطوط
 
----
-
-## وثائق المشروع (Documentation)
-
-- [`docs/01_Foundation_Architecture_Design_System.md`](docs/01_Foundation_Architecture_Design_System.md) — مواصفات المرحلة الأولى
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — المعمارية البرمجية وهيكل المجلدات
-- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — نظام التصميم والألوان والخطوط والمكونات
-- [`docs/MONEY_POLICY.md`](docs/MONEY_POLICY.md) — قواعد وقوانين الحسابات المالية وعملة الليرة السورية
-- [`docs/LOCAL_STORAGE_FORMAT.md`](docs/LOCAL_STORAGE_FORMAT.md) — مواصفات التخزين الذري وسجل الأحداث المشفر
-- [`docs/QA_SCRIPT_01.md`](docs/QA_SCRIPT_01.md) — تقرير الفحص والتدقيق وضمان الجودة
-- [`docs/SCRIPT_01_HANDOFF.md`](docs/SCRIPT_01_HANDOFF.md) — وثيقة التسليم والعقود الهندسية للمرحلة 2
+الكود: لم تُحدَّد الرخصة بعد (أضف ملف `LICENSE` قبل النشر). خط Cairo مرخّص بـ SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

@@ -12,6 +12,7 @@ class ParsingContext {
     required this.nowLocal,
     this.requireExplicitEraPerClause = false,
     this.assumeNewSypForTypedDigits = false,
+    this.unspecifiedEraIsNew = false,
     this.timeZone = 'Asia/Damascus',
     this.activeAccounts = const [],
     this.defaultAccountId,
@@ -26,6 +27,10 @@ class ParsingContext {
   final String timeZone;
   final bool requireExplicitEraPerClause;
   final bool assumeNewSypForTypedDigits;
+
+  /// قاعدة المستخدم: المبلغ بلا ذكر للحقبة يُعتبر بالليرة الجديدة كما هو،
+  /// وكلمة «قديمة» تعني القسمة على 100.
+  final bool unspecifiedEraIsNew;
 
   /// قائمة الحسابات النشطة في الدفتر
   final List<FinancialAccount> activeAccounts;
@@ -194,6 +199,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
         effectiveNormalized,
         inheritedEra: context.requireExplicitEraPerClause ? null : inheritedEra,
         assumeNewSypForTypedDigits: context.assumeNewSypForTypedDigits,
+        unspecifiedEraIsNew: context.unspecifiedEraIsNew,
       );
 
       if (amountResult.detectedEra != null) {
@@ -627,6 +633,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
     String normClause, {
     CurrencyEra? inheritedEra,
     bool assumeNewSypForTypedDigits = false,
+    bool unspecifiedEraIsNew = false,
   }) {
     final text = normClause.replaceAll(
       RegExp(r'قبل (?:يومين|(?:تلات|ثلاث) ايام)'),
@@ -666,7 +673,8 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
                       explicit.group(2) == null &&
                       assumeNewSypForTypedDigits
                   ? CurrencyEra.newEra
-                  : inheritedEra,
+                  : inheritedEra ??
+                        (unspecifiedEraIsNew ? CurrencyEra.newEra : null),
           };
     final unit = era == CurrencyEra.oldEra
         ? MoneyAmount.qirshPerOldSyp

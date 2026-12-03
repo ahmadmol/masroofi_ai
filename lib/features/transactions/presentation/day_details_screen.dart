@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+
 import '../../../core/design_system/components/app_card.dart';
 import '../../../core/design_system/components/app_empty_state.dart';
 import '../../../core/design_system/components/app_error_state.dart';
-import '../../../core/design_system/tokens/app_radius.dart';
+import '../../../core/design_system/components/app_primitives.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/currency_era.dart';
-import '../../../core/money/money_amount.dart';
-import '../../../core/money/money_formatter.dart';
-import '../../categories/presentation/category_icons.dart';
-import '../domain/financial_transaction.dart';
+import '../../reports/domain/report_aggregator.dart';
+import '../../reports/presentation/widgets/report_common.dart';
+import '../../settings/presentation/settings_controller.dart';
 import 'transaction_details_screen.dart';
 import 'transaction_editor_screen.dart';
 
@@ -21,8 +21,9 @@ class DayDetailsScreen extends ConsumerWidget {
 
   final DateTime date;
 
+  /// تُفتح فوق الغلاف (بدون شريط التنقل العائم) لتبقى أزرارها ظاهرة.
   static void show(BuildContext context, DateTime date) {
-    Navigator.of(context).push(
+    Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(builder: (ctx) => DayDetailsScreen(date: date)),
     );
   }
@@ -30,13 +31,37 @@ class DayDetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final f = context.finance;
     final ledgerAsync = ref.watch(ledgerReadModelProvider);
-    const era = CurrencyEra.newEra;
-
-    final dateFormatted = DateFormat('EEEE، d MMMM yyyy', 'ar_SY').format(date);
+    final settings = ref.watch(settingsControllerProvider).asData?.value;
+    final display = ReportDisplay(
+      era: settings?.preferredCurrencyEra == CurrencyEra.oldEra
+          ? CurrencyEra.oldEra
+          : CurrencyEra.newEra,
+      masked: settings?.maskAmountsOnDashboard ?? false,
+    );
+    final now = DateTime.now();
+    final day = ReportAggregator.dateOnly(date);
 
     return Scaffold(
-      appBar: AppBar(title: Text(dateFormatted)),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ArabicDates.fullDay(day, now: now),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              'تفاصيل اليوم',
+              style: theme.textTheme.labelSmall?.copyWith(color: f.textMuted),
+            ),
+          ],
+        ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () =>
             TransactionEditorScreen.show(context, initialDate: date),
@@ -50,182 +75,193 @@ class DayDetailsScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(ledgerReadModelProvider),
         ),
         data: (model) {
-          final txs = model.getTransactionsForLocalDate(date);
-
-          // حساب ملخص اليوم
-          var dayExpense = 0;
-          var dayIncome = 0;
-          for (final tx in txs) {
-            if (tx.type == TransactionType.expense) {
-              dayExpense += tx.amountNewSypQirsh;
-            } else if (tx.type == TransactionType.income) {
-              dayIncome += tx.amountNewSypQirsh;
-            }
-          }
-          final dayNet = dayIncome - dayExpense;
+          final report = ReportAggregator.aggregate(
+            transactions: model.transactions.values,
+            period: ReportPeriod.day,
+            anchor: day,
+            now: now,
+          );
+          final txs = report.transactions;
 
           return ListView(
-            padding: const EdgeInsets.all(AppSpacing.s16),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.s16,
+              AppSpacing.s8,
+              AppSpacing.s16,
+              128,
+            ),
             children: [
-              // بطاقة ملخص اليوم
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.s16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildSummaryItem(
-                      title: 'المصروف',
-                      amountQirsh: dayExpense,
-                      color: const Color(0xFFEF4444),
-                      era: era,
-                      theme: theme,
-                    ),
-                    Container(width: 1, height: 40, color: theme.dividerColor),
-                    _buildSummaryItem(
-                      title: 'الدخل',
-                      amountQirsh: dayIncome,
-                      color: theme.colorScheme.primary,
-                      era: era,
-                      theme: theme,
-                    ),
-                    Container(width: 1, height: 40, color: theme.dividerColor),
-                    _buildSummaryItem(
-                      title: 'الصافي',
-                      amountQirsh: dayNet,
-                      color: dayNet >= 0
-                          ? theme.colorScheme.primary
-                          : const Color(0xFFEF4444),
-                      era: era,
-                      theme: theme,
-                      showSign: true,
-                    ),
-                  ],
-                ),
+              FadeSlideIn(
+                child: _DaySummaryCard(report: report, display: display),
               ),
-              const SizedBox(height: AppSpacing.s16),
-
-              Text(
-                'حركات اليوم (${txs.length})',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+              const SizedBox(height: AppSpacing.s20),
+              AppSectionHeader(
+                title: 'حركات اليوم',
+                subtitle: txs.isEmpty
+                    ? null
+                    : txs.length == 1
+                    ? 'حركة واحدة'
+                    : '${txs.length} حركات',
+                icon: Icons.receipt_long_rounded,
               ),
-              const SizedBox(height: AppSpacing.s8),
-
               if (txs.isEmpty)
-                const AppEmptyState(
-                  iconData: Icons.receipt_long_outlined,
-                  title: 'لا توجد حركات مسجلة في هذا التاريخ',
-                  description:
-                      'يمكنك إضافة مصروف أو دخل أو تحويل بالضغط على زر الإضافة أدناه.',
+                const Padding(
+                  padding: EdgeInsets.only(top: AppSpacing.s24),
+                  child: AppEmptyState(
+                    iconData: Icons.wb_sunny_outlined,
+                    title: 'لا توجد حركات في هذا اليوم',
+                    description:
+                        'يمكنك إضافة مصروف أو دخل أو تحويل لهذا التاريخ من زر الإضافة أدناه.',
+                  ),
                 )
               else
-                ...txs.map((tx) {
-                  final cat = tx.categoryId != null
-                      ? model.categories[tx.categoryId]
-                      : null;
-                  final acc = model.accounts[tx.accountId];
-                  final isExpense = tx.type == TransactionType.expense;
-                  final isIncome = tx.type == TransactionType.income;
-                  final color = isExpense
-                      ? const Color(0xFFEF4444)
-                      : (isIncome
-                            ? theme.colorScheme.primary
-                            : const Color(0xFF3B82F6));
-                  final sign = isExpense ? '-' : (isIncome ? '+' : '⇄');
-
-                  return Padding(
+                for (var i = 0; i < txs.length; i++)
+                  Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.s8),
-                    child: AppCard(
-                      onTap: () =>
-                          TransactionDetailsScreen.show(context, tx.id),
-                      padding: const EdgeInsets.all(AppSpacing.s12),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(AppSpacing.s8),
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: AppRadius.br12,
-                            ),
-                            child: Icon(
-                              cat != null
-                                  ? CategoryIcons.getIcon(cat.iconKey)
-                                  : (tx.type == TransactionType.transfer
-                                        ? Icons.swap_horiz_rounded
-                                        : Icons.attach_money),
-                              color: color,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.s12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  cat?.name ??
-                                      (tx.type == TransactionType.transfer
-                                          ? 'تحويل داخلي'
-                                          : 'بدون تصنيف'),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${acc?.name ?? ''} ${tx.note != null ? '• ${tx.note}' : ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            '$sign ${MoneyFormatter.format(amount: tx.amount, era: era)}',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: color,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
+                    child: FadeSlideIn(
+                      index: i + 1,
+                      child: ReportTransactionTile(
+                        transaction: txs[i],
+                        model: model,
+                        display: display,
+                        onTap: () =>
+                            TransactionDetailsScreen.show(context, txs[i].id),
                       ),
                     ),
-                  );
-                }),
-              const SizedBox(height: 80),
+                  ),
             ],
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildSummaryItem({
-    required String title,
-    required int amountQirsh,
-    required Color color,
-    required CurrencyEra era,
-    required ThemeData theme,
-    bool showSign = false,
-  }) {
-    final amount = MoneyAmount.fromQirsh(amountQirsh);
+class _DaySummaryCard extends StatelessWidget {
+  const _DaySummaryCard({required this.report, required this.display});
+
+  final PeriodReport report;
+  final ReportDisplay display;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final f = context.finance;
+    final net = report.netQirsh;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.s20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryStat(
+                  label: 'المصروف',
+                  icon: Icons.north_east_rounded,
+                  color: f.expense,
+                  child: ReportAmount(
+                    qirsh: report.expenseQirsh,
+                    display: display,
+                    color: f.expense,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 48,
+                margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s12),
+                color: theme.colorScheme.outlineVariant,
+              ),
+              Expanded(
+                child: _SummaryStat(
+                  label: 'الدخل',
+                  icon: Icons.south_west_rounded,
+                  color: f.income,
+                  child: ReportAmount(
+                    qirsh: report.incomeQirsh,
+                    display: display,
+                    color: f.income,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.s16),
+          Row(
+            children: [
+              Text(
+                'صافي اليوم',
+                style: theme.textTheme.bodySmall?.copyWith(color: f.textMuted),
+              ),
+              const SizedBox(width: AppSpacing.s8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ReportAmount(
+                    qirsh: net,
+                    display: display,
+                    showSign: true,
+                    color: net >= 0 ? f.income : f.expense,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (report.transferCount > 0)
+                AppStatusBadge(
+                  label: '${report.transferCount} تحويل',
+                  tone: BadgeTone.transfer,
+                  icon: Icons.swap_horiz_rounded,
+                  dense: true,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryStat extends StatelessWidget {
+  const _SummaryStat({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.child,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.textTheme.bodySmall?.color,
-          ),
+        Row(
+          children: [
+            AppIconTile(icon: icon, color: color, size: 28, iconSize: 16),
+            const SizedBox(width: AppSpacing.s8),
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: context.finance.textMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          MoneyFormatter.format(amount: amount, era: era, showSign: showSign),
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w800,
-          ),
+        const SizedBox(height: AppSpacing.s8),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: child,
         ),
       ],
     );

@@ -54,6 +54,26 @@ enum WeekStartDay {
 ///
 /// هذه مسودة فقط وليست حساباً بنكياً أو حركة مالية بعد؛
 /// سيتم ترحيلها إلى حساب مالي فعلي في Script 02.
+/// محرك الإدخال الصوتي.
+enum VoiceEngineMode {
+  /// تلقائي: تسجيل الصوت ← Gemini (إن وُجد مفتاح)، وإلا التعرف على الكلام في
+  /// الهاتف ← المحلل المحلي.
+  auto('auto', 'تلقائي (موصى به)'),
+
+  /// الصوت يُرسل مباشرة إلى Gemini للتفريغ والتحليل معاً.
+  aiAudio('ai_audio', 'الذكاء الاصطناعي من الصوت مباشرة'),
+
+  /// التعرف على الكلام في الهاتف مع نص حي، ثم تحليل النص.
+  liveText('live_text', 'التعرف المباشر في الهاتف');
+
+  const VoiceEngineMode(this.code, this.displayName);
+  final String code;
+  final String displayName;
+
+  static VoiceEngineMode fromCode(String? code) => VoiceEngineMode.values
+      .firstWhere((m) => m.code == code, orElse: () => VoiceEngineMode.auto);
+}
+
 class OnboardingDraft {
   const OnboardingDraft({
     this.openingBalanceNewQirsh,
@@ -120,7 +140,32 @@ class AppSettings {
     this.hideSensitiveAmountsInNotifications = true,
     this.autoDeleteAudioAfterConfirmation = true,
     this.fcmPushEnabled = false,
+    this.geminiApiKey,
+    this.aiModel = defaultAiModel,
+    this.voiceEngine = VoiceEngineMode.auto,
+    this.voiceStopWordEnabled = true,
+    this.transactionAlertsEnabled = true,
+    this.homeEntryPointsEnabled = true,
   });
+
+  /// النموذج المجاني الموصى به (Gemini Flash-Lite يقبل الصوت مباشرة).
+  static const String defaultAiModel = 'gemini-3.5-flash-lite';
+
+  /// مفتاح Gemini المجاني الخاص بالمستخدم (يُحفظ محلياً فقط).
+  final String? geminiApiKey;
+  final String aiModel;
+  final VoiceEngineMode voiceEngine;
+
+  /// إيقاف التسجيل عند قول «خلص» أو «وقف» أو «stop».
+  final bool voiceStopWordEnabled;
+
+  /// إشعار فوري عند كل مصروف أو دخل أو سحب.
+  final bool transactionAlertsEnabled;
+
+  /// أداة الشاشة الرئيسية + بلاطة الإعدادات السريعة + اختصار الأيقونة.
+  final bool homeEntryPointsEnabled;
+
+  bool get hasAiKey => (geminiApiKey ?? '').trim().isNotEmpty;
 
   final int schemaVersion;
   final bool onboardingCompleted;
@@ -176,6 +221,13 @@ class AppSettings {
     bool? hideSensitiveAmountsInNotifications,
     bool? autoDeleteAudioAfterConfirmation,
     bool? fcmPushEnabled,
+    String? geminiApiKey,
+    bool clearGeminiApiKey = false,
+    String? aiModel,
+    VoiceEngineMode? voiceEngine,
+    bool? voiceStopWordEnabled,
+    bool? transactionAlertsEnabled,
+    bool? homeEntryPointsEnabled,
     bool clearPin = false,
   }) {
     return AppSettings(
@@ -207,6 +259,15 @@ class AppSettings {
           autoDeleteAudioAfterConfirmation ??
               this.autoDeleteAudioAfterConfirmation,
       fcmPushEnabled: fcmPushEnabled ?? this.fcmPushEnabled,
+      geminiApiKey:
+          clearGeminiApiKey ? null : (geminiApiKey ?? this.geminiApiKey),
+      aiModel: aiModel ?? this.aiModel,
+      voiceEngine: voiceEngine ?? this.voiceEngine,
+      voiceStopWordEnabled: voiceStopWordEnabled ?? this.voiceStopWordEnabled,
+      transactionAlertsEnabled:
+          transactionAlertsEnabled ?? this.transactionAlertsEnabled,
+      homeEntryPointsEnabled:
+          homeEntryPointsEnabled ?? this.homeEntryPointsEnabled,
     );
   }
 
@@ -234,6 +295,12 @@ class AppSettings {
             hideSensitiveAmountsInNotifications,
         'autoDeleteAudioAfterConfirmation': autoDeleteAudioAfterConfirmation,
         'fcmPushEnabled': fcmPushEnabled,
+        'geminiApiKey': geminiApiKey,
+        'aiModel': aiModel,
+        'voiceEngine': voiceEngine.code,
+        'voiceStopWordEnabled': voiceStopWordEnabled,
+        'transactionAlertsEnabled': transactionAlertsEnabled,
+        'homeEntryPointsEnabled': homeEntryPointsEnabled,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -269,6 +336,14 @@ class AppSettings {
       autoDeleteAudioAfterConfirmation:
           (json['autoDeleteAudioAfterConfirmation'] as bool?) ?? true,
       fcmPushEnabled: (json['fcmPushEnabled'] as bool?) ?? false,
+      geminiApiKey: json['geminiApiKey'] as String?,
+      aiModel: (json['aiModel'] as String?) ?? defaultAiModel,
+      voiceEngine: VoiceEngineMode.fromCode(json['voiceEngine'] as String?),
+      voiceStopWordEnabled: (json['voiceStopWordEnabled'] as bool?) ?? true,
+      transactionAlertsEnabled:
+          (json['transactionAlertsEnabled'] as bool?) ?? true,
+      homeEntryPointsEnabled:
+          (json['homeEntryPointsEnabled'] as bool?) ?? true,
     );
   }
 }

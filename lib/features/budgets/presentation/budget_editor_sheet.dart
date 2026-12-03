@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/design_system/components/amount_text.dart';
 import '../../../core/design_system/components/app_buttons.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
+import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/errors/failure_messages.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
+import '../../accounts/presentation/money_hub_widgets.dart';
 import '../../categories/domain/category.dart';
+import '../../categories/presentation/category_icons.dart';
 import '../data/budgets_repository.dart';
 import '../domain/category_budget.dart';
 
@@ -190,12 +194,11 @@ class _BudgetEditorSheetState extends ConsumerState<BudgetEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final media = MediaQuery.of(context);
+    final f = context.finance;
 
     final ledgerModel = ref.watch(ledgerReadModelProvider).asData?.value;
-    final expenseCategories = (ledgerModel?.categories.values ?? [])
-        .where((c) => c.kind == CategoryKind.expense && !c.archived)
-        .toList();
+    final expenseCategories =
+        ledgerModel?.getActiveCategories(CategoryKind.expense) ?? <Category>[];
     final selectedCategory = _selectedCategoryId;
     final hasSelectedCategory = expenseCategories.any(
       (category) => category.id == selectedCategory,
@@ -205,129 +208,127 @@ class _BudgetEditorSheetState extends ConsumerState<BudgetEditorSheet> {
       _selectedCategoryId = expenseCategories.first.id;
     }
 
-    return Container(
-      padding: EdgeInsets.only(
-        top: AppSpacing.s20,
-        left: AppSpacing.s20,
-        right: AppSpacing.s20,
-        bottom: media.viewInsets.bottom + AppSpacing.s20,
-      ),
-      decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.r28),
-        ),
-      ),
+    final pickable = [
+      if (selectedCategory != null &&
+          !hasSelectedCategory &&
+          ledgerModel?.categories[selectedCategory] != null)
+        ledgerModel!.categories[selectedCategory]!,
+      ...expenseCategories,
+    ];
+
+    // ما صُرف فعلاً هذا الشهر على التصنيف المختار (للمساعدة في تحديد سقف واقعي).
+    int? spentThisMonth;
+    if (ledgerModel != null && _selectedCategoryId != null) {
+      final flow = ledgerModel.summarizeCashFlow(
+        DateTime.utc(_month.year, _month.month),
+        DateTime.utc(_month.year, _month.month + 1),
+      );
+      spentThisMonth = flow.expensesByCategory[_selectedCategoryId] ?? 0;
+    }
+
+    return HubSheetFrame(
+      title: widget.initialBudget != null
+          ? 'تعديل سقف الميزانية'
+          : 'تحديد ميزانية شهرية لتصنيف',
+      subtitle: DateFormat.yMMMM('ar_SY').format(_month),
+      icon: Icons.donut_large_rounded,
       child: Form(
         key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.dividerColor,
-                    borderRadius: AppRadius.br8,
-                  ),
-                ),
-              ),
-              Text(DateFormat.yMMMM('ar_SY').format(_month)),
-              const SizedBox(height: AppSpacing.s16),
-
-              Text(
-                widget.initialBudget != null
-                    ? 'تعديل سقف الميزانية'
-                    : 'تحديد ميزانية شهرية لتصنيف',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // اختيار التصنيف
-              DropdownButtonFormField<String>(
-                initialValue: _selectedCategoryId,
-                decoration: const InputDecoration(
-                  labelText: 'التصنيف',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.category_outlined),
-                ),
-                items: [
-                  if (selectedCategory != null && !hasSelectedCategory)
-                    DropdownMenuItem(
-                      value: selectedCategory,
-                      child: Text(
-                        ledgerModel?.categories[selectedCategory]?.name ??
-                            'التصنيف الحالي',
-                      ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const HubFieldLabel('التصنيف'),
+            Wrap(
+              spacing: AppSpacing.s8,
+              runSpacing: AppSpacing.s8,
+              children: [
+                for (final category in pickable)
+                  ChoiceChip(
+                    avatar: Icon(
+                      CategoryIcons.getIcon(category.iconKey),
+                      size: 18,
+                      color: CategoryIcons.getColor(category.colorToken, theme),
                     ),
-                  for (final category in expenseCategories)
-                    DropdownMenuItem(
-                      value: category.id,
-                      child: Text(category.name),
-                    ),
-                ],
-                onChanged: (val) {
-                  setState(() {
-                    _selectedCategoryId = val;
-                  });
-                },
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              // سقف الميزانية مع الحقبة
-              TextFormField(
-                controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'سقف الميزانية الشهري',
-                  suffixText: 'ل.س',
-                  hintText: '0.00',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'يرجى إدخال المبلغ';
-                  }
-                  final qirsh = MoneyParser.tryParseNewSyp(
-                    val.trim(),
-                  )?.newSypQirsh;
-                  if (qirsh == null || qirsh <= 0) {
-                    return 'مبلغ غير صالح';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: AppSpacing.s16),
-
-              if (_errorMessage != null) ...[
-                Text(
-                  _errorMessage!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
+                    label: Text(category.name),
+                    selected: _selectedCategoryId == category.id,
+                    showCheckmark: false,
+                    shape: const StadiumBorder(),
+                    onSelected: (_) =>
+                        setState(() => _selectedCategoryId = category.id),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.s12),
               ],
-
-              AppButton.filled(
-                label: 'حفظ الميزانية',
-                isLoading: _isSaving,
-                onPressed: _submit,
+            ),
+            const SizedBox(height: AppSpacing.s16),
+            TextFormField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
-              if (widget.initialBudget != null)
-                TextButton(
-                  onPressed: _isSaving ? null : _archive,
-                  child: const Text('أرشفة الميزانية'),
-                ),
+              decoration: InputDecoration(
+                labelText: 'سقف الميزانية الشهري',
+                suffixText: 'ل.س',
+                hintText: '0.00',
+                border: OutlineInputBorder(borderRadius: AppRadius.br12),
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return 'يرجى إدخال المبلغ';
+                }
+                final qirsh = MoneyParser.tryParseNewSyp(
+                  val.trim(),
+                )?.newSypQirsh;
+                if (qirsh == null || qirsh <= 0) {
+                  return 'مبلغ غير صالح';
+                }
+                return null;
+              },
+            ),
+            if (spentThisMonth != null && spentThisMonth > 0) ...[
+              const SizedBox(height: AppSpacing.s8),
+              Row(
+                children: [
+                  Icon(Icons.insights_rounded, size: 16, color: f.textMuted),
+                  const SizedBox(width: AppSpacing.s6),
+                  Text(
+                    'صرفت لهلأ بهالشهر: ',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: f.textMuted,
+                    ),
+                  ),
+                  AmountText(
+                    amount: MoneyAmount.fromQirsh(spentThisMonth),
+                    abbreviateCurrency: true,
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+              ),
             ],
-          ),
+            const SizedBox(height: AppSpacing.s16),
+            if (_errorMessage != null) ...[
+              Text(
+                _errorMessage!,
+                style: theme.textTheme.bodySmall?.copyWith(color: f.expense),
+              ),
+              const SizedBox(height: AppSpacing.s12),
+            ],
+            AppButton.filled(
+              label: 'حفظ الميزانية',
+              isLoading: _isSaving,
+              isFullWidth: true,
+              onPressed: _submit,
+            ),
+            if (widget.initialBudget != null) ...[
+              const SizedBox(height: AppSpacing.s8),
+              AppButton.text(
+                isFullWidth: true,
+                foregroundColor: f.expense,
+                icon: Icon(Icons.archive_outlined, size: 18, color: f.expense),
+                label: 'أرشفة الميزانية',
+                onPressed: _isSaving ? null : _archive,
+              ),
+            ],
+          ],
         ),
       ),
     );
