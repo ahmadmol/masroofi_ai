@@ -20,5 +20,12 @@
 # مكونات التطبيق الأصلية (الأداة، البلاطة، القناة).
 -keep class com.masroofi.masroofi_ai.** { *; }
 
+# Room opens WorkManager's generated database via its no-argument constructor.
+# Keep the reflected names and constructor in R8 full mode.
+-keepnames class androidx.work.impl.WorkDatabase
+-keep class androidx.work.impl.WorkDatabase_Impl {
+    public <init>();
+}
+
 # Firebase Messaging (قواعد المستهلك تكفي غالباً، نحتاط للتحذيرات).
 -dontwarn com.google.firebase.**
