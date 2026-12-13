@@ -9,6 +9,7 @@ import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/errors/failure_messages.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
+import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
@@ -23,6 +24,7 @@ class AccountEditorSheet extends ConsumerStatefulWidget {
     this.initialAccount,
     this.presetName,
     this.presetType,
+    this.presetCurrency = CurrencyEra.newEra,
   });
 
   final FinancialAccount? initialAccount;
@@ -32,21 +34,25 @@ class AccountEditorSheet extends ConsumerStatefulWidget {
 
   /// نوع مقترح عند الإنشاء.
   final AccountType? presetType;
+  final CurrencyEra presetCurrency;
 
   static Future<void> show(
     BuildContext context, {
     FinancialAccount? initialAccount,
     String? presetName,
     AccountType? presetType,
+    CurrencyEra presetCurrency = CurrencyEra.newEra,
   }) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AccountEditorSheet(
         initialAccount: initialAccount,
         presetName: presetName,
         presetType: presetType,
+        presetCurrency: presetCurrency,
       ),
     );
   }
@@ -75,6 +81,7 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
   late final String _editorSessionId = const Uuid().v4();
   final _accountEdits = <String, ({Object? value, String key})>{};
   AccountType _selectedType = AccountType.cash;
+  late CurrencyEra _currency;
   bool _isPrimary = false;
   bool _isSaving = false;
   String? _nameError;
@@ -87,6 +94,9 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
   void initState() {
     super.initState();
     final acc = widget.initialAccount;
+    _currency = acc == null
+        ? widget.presetCurrency
+        : CurrencyEra.forCurrency(acc.currencyCode);
     if (acc == null) {
       _nameController.text = widget.presetName ?? '';
       _selectedType = widget.presetType ?? AccountType.cash;
@@ -135,7 +145,7 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
     if (balanceText == _initialBalanceText) {
       openingQirsh = widget.initialAccount?.openingBalanceQirsh;
     } else if (balanceText.isNotEmpty) {
-      final parsed = MoneyParser.tryParseNewSyp(balanceText);
+      final parsed = MoneyParser.tryParseForCurrency(balanceText, _currency);
       if (parsed == null || parsed.isNegative) {
         setState(
           () => _balanceError = 'يرجى إدخال مبلغ صالح (أو اتركه فارغاً)',
@@ -176,6 +186,7 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
         await repo.createAccount(
           name: name,
           type: _selectedType,
+          currencyCode: _currency.currencyCode,
           openingBalanceQirsh: openingQirsh,
           isPrimary: _isPrimary,
           idempotencyKey: 'form:acc_create:$_editorSessionId',
@@ -246,10 +257,12 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
     if (!mounted || confirmed != true || _isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await ref.read(accountsRepositoryProvider).archiveAccount(
-        account.id,
-        idempotencyKey: 'form:acc_archive:${account.id}:$_editorSessionId',
-      );
+      await ref
+          .read(accountsRepositoryProvider)
+          .archiveAccount(
+            account.id,
+            idempotencyKey: 'form:acc_archive:${account.id}:$_editorSessionId',
+          );
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (!mounted) return;
@@ -347,12 +360,28 @@ class _AccountEditorSheetState extends ConsumerState<AccountEditorSheet> {
             helper:
                 'رصيد البداية يدخل مرة واحدة ولا يُسجل كدخل مكتسب. تركه فارغاً يعني أن الرصيد غير محدد.',
           ),
+          if (!_isEditing) ...[
+            SegmentedButton<CurrencyEra>(
+              segments: const [
+                ButtonSegment(
+                  value: CurrencyEra.newEra,
+                  label: Text('ليرة سورية جديدة'),
+                ),
+                ButtonSegment(value: CurrencyEra.usd, label: Text('دولار')),
+              ],
+              selected: {_currency},
+              onSelectionChanged: _isSaving
+                  ? null
+                  : (values) => setState(() => _currency = values.single),
+            ),
+            const SizedBox(height: AppSpacing.s12),
+          ],
           TextField(
             controller: _openingBalanceController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               hintText: '0 (أو اتركه فارغاً)',
-              suffixText: 'ل.س',
+              suffixText: _currency.abbreviation,
               errorText: _balanceError,
               border: OutlineInputBorder(borderRadius: AppRadius.br12),
             ),

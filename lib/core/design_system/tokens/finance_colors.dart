@@ -68,12 +68,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     textFaint: AppColors.lightTextTertiary,
     surfaceMint: AppColors.lightSurfaceMint,
     surfaceWarm: AppColors.lightSurfaceWarm,
-    heroGradient: LinearGradient(
-      begin: AlignmentDirectional.topStart,
-      end: AlignmentDirectional.bottomEnd,
-      colors: [Color(0xFF0E5A4A), AppColors.brandMid, AppColors.brandDeep],
-      stops: [0, 0.45, 1],
-    ),
+    heroGradient: _heroGradient,
     brandGradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -102,12 +97,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     textFaint: AppColors.darkTextTertiary,
     surfaceMint: Color(0xFF1A2A26),
     surfaceWarm: Color(0xFF26231E),
-    heroGradient: LinearGradient(
-      begin: AlignmentDirectional.topStart,
-      end: AlignmentDirectional.bottomEnd,
-      colors: [Color(0xFF0F4A3E), Color(0xFF0A372E), Color(0xFF06231D)],
-      stops: [0, 0.5, 1],
-    ),
+    heroGradient: _heroGradient,
     brandGradient: LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -118,6 +108,13 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
     cardShadow: [
       BoxShadow(color: Color(0x59000000), blurRadius: 3, offset: Offset(0, 1)),
     ],
+  );
+
+  static const _heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF174B40), Color(0xFF12342F), Color(0xFF142C2B)],
+    stops: [0, 0.6, 1],
   );
 
   @override

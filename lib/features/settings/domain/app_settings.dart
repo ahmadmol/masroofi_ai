@@ -20,8 +20,10 @@ enum AppThemeMode {
         return AppThemeMode.light;
       case 'dark':
         return AppThemeMode.dark;
-      default:
+      case 'system':
         return AppThemeMode.system;
+      default:
+        return AppThemeMode.dark;
     }
   }
 }
@@ -86,16 +88,17 @@ class OnboardingDraft {
   final String note;
 
   Map<String, dynamic> toJson() => {
-        'openingBalanceNewQirsh': openingBalanceNewQirsh,
-        'monthlyBudgetNewQirsh': monthlyBudgetNewQirsh,
-        'note': note,
-      };
+    'openingBalanceNewQirsh': openingBalanceNewQirsh,
+    'monthlyBudgetNewQirsh': monthlyBudgetNewQirsh,
+    'note': note,
+  };
 
   factory OnboardingDraft.fromJson(Map<String, dynamic> json) {
     return OnboardingDraft(
       openingBalanceNewQirsh: json['openingBalanceNewQirsh'] as int?,
       monthlyBudgetNewQirsh: json['monthlyBudgetNewQirsh'] as int?,
-      note: (json['note'] as String?) ??
+      note:
+          (json['note'] as String?) ??
           'Pending Script 02 migration into real financial entities',
     );
   }
@@ -120,7 +123,7 @@ class AppSettings {
   const AppSettings({
     this.schemaVersion = StorageVersion.currentSettingsSchemaVersion,
     this.onboardingCompleted = false,
-    this.themeMode = AppThemeMode.system,
+    this.themeMode = AppThemeMode.dark,
     this.preferredCurrencyEra = CurrencyEra.newEra,
     this.weekStartsOn = WeekStartDay.saturday,
     this.reducedMotion = false,
@@ -254,13 +257,14 @@ class AppSettings {
       debtAlertsEnabled: debtAlertsEnabled ?? this.debtAlertsEnabled,
       hideSensitiveAmountsInNotifications:
           hideSensitiveAmountsInNotifications ??
-              this.hideSensitiveAmountsInNotifications,
+          this.hideSensitiveAmountsInNotifications,
       autoDeleteAudioAfterConfirmation:
           autoDeleteAudioAfterConfirmation ??
-              this.autoDeleteAudioAfterConfirmation,
+          this.autoDeleteAudioAfterConfirmation,
       fcmPushEnabled: fcmPushEnabled ?? this.fcmPushEnabled,
-      geminiApiKey:
-          clearGeminiApiKey ? null : (geminiApiKey ?? this.geminiApiKey),
+      geminiApiKey: clearGeminiApiKey
+          ? null
+          : (geminiApiKey ?? this.geminiApiKey),
       aiModel: aiModel ?? this.aiModel,
       voiceEngine: voiceEngine ?? this.voiceEngine,
       voiceStopWordEnabled: voiceStopWordEnabled ?? this.voiceStopWordEnabled,
@@ -272,57 +276,58 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => {
-        'schemaVersion': schemaVersion,
-        'onboardingCompleted': onboardingCompleted,
-        'themeMode': themeMode.code,
-        'preferredCurrencyEra': preferredCurrencyEra.code,
-        'weekStartsOn': weekStartsOn.code,
-        'reducedMotion': reducedMotion,
-        'onboardingDraft': onboardingDraft?.toJson(),
-        'appLockEnabled': appLockEnabled,
-        'appLockPinHash': appLockPinHash,
-        'appLockSalt': appLockSalt,
-        'biometricsEnabled': biometricsEnabled,
-        'autoLockDurationSeconds': autoLockDurationSeconds,
-        'maskAmountsOnDashboard': maskAmountsOnDashboard,
-        'notificationsEnabled': notificationsEnabled,
-        'dailyReminderEnabled': dailyReminderEnabled,
-        'dailyReminderHour': dailyReminderHour,
-        'dailyReminderMinute': dailyReminderMinute,
-        'budgetAlertsEnabled': budgetAlertsEnabled,
-        'debtAlertsEnabled': debtAlertsEnabled,
-        'hideSensitiveAmountsInNotifications':
-            hideSensitiveAmountsInNotifications,
-        'autoDeleteAudioAfterConfirmation': autoDeleteAudioAfterConfirmation,
-        'fcmPushEnabled': fcmPushEnabled,
-        'geminiApiKey': geminiApiKey,
-        'aiModel': aiModel,
-        'voiceEngine': voiceEngine.code,
-        'voiceStopWordEnabled': voiceStopWordEnabled,
-        'transactionAlertsEnabled': transactionAlertsEnabled,
-        'homeEntryPointsEnabled': homeEntryPointsEnabled,
-      };
+    'schemaVersion': schemaVersion,
+    'onboardingCompleted': onboardingCompleted,
+    'themeMode': themeMode.code,
+    'preferredCurrencyEra': preferredCurrencyEra.code,
+    'weekStartsOn': weekStartsOn.code,
+    'reducedMotion': reducedMotion,
+    'onboardingDraft': onboardingDraft?.toJson(),
+    'appLockEnabled': appLockEnabled,
+    'appLockPinHash': appLockPinHash,
+    'appLockSalt': appLockSalt,
+    'biometricsEnabled': biometricsEnabled,
+    'autoLockDurationSeconds': autoLockDurationSeconds,
+    'maskAmountsOnDashboard': maskAmountsOnDashboard,
+    'notificationsEnabled': notificationsEnabled,
+    'dailyReminderEnabled': dailyReminderEnabled,
+    'dailyReminderHour': dailyReminderHour,
+    'dailyReminderMinute': dailyReminderMinute,
+    'budgetAlertsEnabled': budgetAlertsEnabled,
+    'debtAlertsEnabled': debtAlertsEnabled,
+    'hideSensitiveAmountsInNotifications': hideSensitiveAmountsInNotifications,
+    'autoDeleteAudioAfterConfirmation': autoDeleteAudioAfterConfirmation,
+    'fcmPushEnabled': fcmPushEnabled,
+    'geminiApiKey': geminiApiKey,
+    'aiModel': aiModel,
+    'voiceEngine': voiceEngine.code,
+    'voiceStopWordEnabled': voiceStopWordEnabled,
+    'transactionAlertsEnabled': transactionAlertsEnabled,
+    'homeEntryPointsEnabled': homeEntryPointsEnabled,
+  };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
-      schemaVersion: (json['schemaVersion'] as int?) ??
+      schemaVersion:
+          (json['schemaVersion'] as int?) ??
           StorageVersion.currentSettingsSchemaVersion,
       onboardingCompleted: (json['onboardingCompleted'] as bool?) ?? false,
       themeMode: AppThemeMode.fromCode(json['themeMode'] as String?),
-      preferredCurrencyEra:
-          CurrencyEra.fromCode(json['preferredCurrencyEra'] as String?),
+      preferredCurrencyEra: CurrencyEra.fromCode(
+        json['preferredCurrencyEra'] as String?,
+      ),
       weekStartsOn: WeekStartDay.fromCode(json['weekStartsOn'] as String?),
       reducedMotion: (json['reducedMotion'] as bool?) ?? false,
       onboardingDraft: json['onboardingDraft'] != null
           ? OnboardingDraft.fromJson(
-              json['onboardingDraft'] as Map<String, dynamic>)
+              json['onboardingDraft'] as Map<String, dynamic>,
+            )
           : null,
       appLockEnabled: (json['appLockEnabled'] as bool?) ?? false,
       appLockPinHash: json['appLockPinHash'] as String?,
       appLockSalt: json['appLockSalt'] as String?,
       biometricsEnabled: (json['biometricsEnabled'] as bool?) ?? false,
-      autoLockDurationSeconds:
-          (json['autoLockDurationSeconds'] as int?) ?? 0,
+      autoLockDurationSeconds: (json['autoLockDurationSeconds'] as int?) ?? 0,
       maskAmountsOnDashboard:
           (json['maskAmountsOnDashboard'] as bool?) ?? false,
       notificationsEnabled: (json['notificationsEnabled'] as bool?) ?? true,
@@ -342,8 +347,7 @@ class AppSettings {
       voiceStopWordEnabled: (json['voiceStopWordEnabled'] as bool?) ?? true,
       transactionAlertsEnabled:
           (json['transactionAlertsEnabled'] as bool?) ?? true,
-      homeEntryPointsEnabled:
-          (json['homeEntryPointsEnabled'] as bool?) ?? true,
+      homeEntryPointsEnabled: (json['homeEntryPointsEnabled'] as bool?) ?? true,
     );
   }
 }

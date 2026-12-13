@@ -163,6 +163,7 @@ void main() {
           (ReportPeriod.day, 10001, 'الأربعاء 18 تشرين الثاني'),
           (ReportPeriod.week, 30003, '16 – 22 تشرين الثاني'),
           (ReportPeriod.month, 70007, 'تشرين الثاني 2026'),
+          (ReportPeriod.year, 150015, '2026'),
         ]) {
           await tester.tap(find.text(period.label));
           await tester.pumpAndSettle();
@@ -170,7 +171,7 @@ void main() {
           expect(find.text(_fmt(qirsh)), findsWidgets);
         }
         expect(find.text('يومي'), findsOneWidget);
-        expect(find.text('سنوي'), findsNothing);
+        expect(find.text('سنوي'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

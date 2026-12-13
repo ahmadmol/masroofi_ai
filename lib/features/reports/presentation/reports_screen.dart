@@ -34,6 +34,7 @@ class ReportsScreen extends ConsumerStatefulWidget {
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   ReportPeriod _period = ReportPeriod.month;
+  CurrencyEra _currency = CurrencyEra.newEra;
   late DateTime _anchor = ReportAggregator.dateOnly(widget.now());
 
   DateTime get _today => ReportAggregator.dateOnly(widget.now());
@@ -57,7 +58,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     });
   }
 
-  void _openDay(DateTime day) => DayDetailsScreen.show(context, day);
+  void _openDay(DateTime day) =>
+      DayDetailsScreen.show(context, day, currencyCode: _currency.currencyCode);
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +72,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       _ => CurrencyEra.newEra,
     };
     final display = ReportDisplay(
-      era: era,
+      era: _currency == CurrencyEra.usd ? CurrencyEra.usd : era,
       masked: settings?.maskAmountsOnDashboard ?? false,
     );
 
@@ -98,6 +100,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final today = ReportAggregator.dateOnly(now);
     final report = ReportAggregator.aggregate(
       transactions: model.transactions.values,
+      currencyCode: _currency.currencyCode,
       period: _period,
       anchor: _anchor,
       now: now,
@@ -120,10 +123,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           AppSpacing.s16,
           AppSpacing.s8,
           AppSpacing.s16,
-          128,
+          AppSpacing.s24,
         ),
         children: [
           PeriodSegmentedControl(value: _period, onChanged: _setPeriod),
+          if (model.accounts.values.any(
+            (account) => account.currencyCode == 'USD',
+          )) ...[
+            const SizedBox(height: AppSpacing.s12),
+            SegmentedButton<CurrencyEra>(
+              segments: const [
+                ButtonSegment(
+                  value: CurrencyEra.newEra,
+                  label: Text('ليرة سورية'),
+                ),
+                ButtonSegment(value: CurrencyEra.usd, label: Text('دولار')),
+              ],
+              selected: {_currency},
+              onSelectionChanged: (values) =>
+                  setState(() => _currency = values.single),
+            ),
+          ],
           const SizedBox(height: AppSpacing.s12),
           PeriodNavigator(
             label: ArabicDates.periodLabel(_period, range, now),
@@ -174,6 +194,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       isCurrent
           ? 'مقارنة بالفترة نفسها من الشهر السابق'
           : 'مقارنة بالشهر السابق',
+    ReportPeriod.year =>
+      isCurrent
+          ? 'مقارنة بالفترة نفسها من السنة الماضية'
+          : 'مقارنة بالسنة الماضية',
   };
 
   List<Widget> _periodSections(
@@ -271,6 +295,38 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ...categories,
           ],
         ];
+      case ReportPeriod.year:
+        final flows = <int, ({int income, int expense})>{};
+        for (final day in report.days) {
+          if (day.date.isAfter(today)) break;
+          final month = day.date.month;
+          final previous = flows[month];
+          flows[month] = (
+            income: (previous?.income ?? 0) + day.incomeQirsh,
+            expense: (previous?.expense ?? 0) + day.expenseQirsh,
+          );
+        }
+        return [
+          const AppSectionHeader(title: 'الدخل والمصروف حسب الشهر'),
+          for (final entry in flows.entries)
+            ListTile(
+              title: Text(ArabicDates.month(entry.key)),
+              subtitle: Wrap(
+                spacing: AppSpacing.s12,
+                runSpacing: AppSpacing.s4,
+                children: [
+                  Text('دخل ${display.format(entry.value.income)}'),
+                  Text('مصروف ${display.format(entry.value.expense)}'),
+                ],
+              ),
+              trailing: const Icon(Icons.chevron_left_rounded),
+              onTap: () => setState(() {
+                _anchor = DateTime(report.range.start.year, entry.key);
+                _period = ReportPeriod.month;
+              }),
+            ),
+          ...categories,
+        ];
       case ReportPeriod.month:
         return [
           FadeSlideIn(
@@ -314,6 +370,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       title: 'أسبوع خالٍ من الحركات',
       description:
           'لا توجد مصاريف أو دخل في هذا الأسبوع بعد. سجّل حركتك الأولى لتظهر هنا.',
+    ),
+    ReportPeriod.year => const AppEmptyState(
+      iconData: Icons.calendar_today_outlined,
+      title: 'لا حركات في هذه السنة',
+      description: 'تظهر هنا مقارنة الدخل والمصروف بين شهور السنة.',
     ),
     ReportPeriod.month => const AppEmptyState(
       iconData: Icons.calendar_month_outlined,

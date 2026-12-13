@@ -6,7 +6,8 @@ class StorageVersion {
   static const int currentSettingsSchemaVersion = 1;
 
   /// إصدار المخطط الحالي لسجل الأحداث (Event Store)
-  static const int currentEventStoreSchemaVersion = 1;
+  // Version 2 preserves currency on USD accounts and transactions.
+  static const int currentEventStoreSchemaVersion = 2;
 
   /// مسار التخزين الفرعي
   static const String storageSubDir = 'masroofi/v1';

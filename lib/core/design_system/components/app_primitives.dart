@@ -79,9 +79,12 @@ class AppSectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                )),
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 if (subtitle != null)
                   Text(subtitle!, style: theme.textTheme.bodySmall),
               ],
@@ -169,7 +172,7 @@ class FadeSlideIn extends StatefulWidget {
     super.key,
     required this.child,
     this.index = 0,
-    this.offset = 10,
+    this.offset = 6,
   });
 
   final Widget child;
@@ -190,22 +193,24 @@ class _FadeSlideInState extends State<FadeSlideIn>
   Timer? _delay;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) {
+      _delay?.cancel();
+      _delay = null;
+      _c.value = 1;
+      return;
+    }
+    if (_c.isAnimating || _c.isCompleted || _delay != null) return;
     final delay = AppMotion.stagger * math.min(widget.index, 8);
     if (delay == Duration.zero) {
       _c.forward();
     } else {
       _delay = Timer(delay, () {
+        _delay = null;
         if (mounted) _c.forward();
       });
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (AppMotion.reduced(context)) _c.value = 1;
   }
 
   @override
@@ -217,16 +222,18 @@ class _FadeSlideInState extends State<FadeSlideIn>
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(parent: _c, curve: AppMotion.curveEnter);
     return AnimatedBuilder(
-      animation: curved,
-      builder: (context, child) => Opacity(
-        opacity: curved.value,
-        child: Transform.translate(
-          offset: Offset(0, widget.offset * (1 - curved.value)),
-          child: child,
-        ),
-      ),
+      animation: _c,
+      builder: (context, child) {
+        final progress = AppMotion.curveEnter.transform(_c.value);
+        return Opacity(
+          opacity: progress,
+          child: Transform.translate(
+            offset: Offset(0, widget.offset * (1 - progress)),
+            child: child,
+          ),
+        );
+      },
       child: widget.child,
     );
   }
@@ -250,10 +257,9 @@ class HeroPatternPainter extends CustomPainter {
       canvas.drawCircle(center, size.height * (0.45 + i * 0.28), ring);
     }
     final halo = Paint()
-      ..shader = RadialGradient(colors: [
-        color.withValues(alpha: 0.10),
-        color.withValues(alpha: 0),
-      ]).createShader(Rect.fromCircle(center: center, radius: size.height));
+      ..shader = RadialGradient(
+        colors: [color.withValues(alpha: 0.10), color.withValues(alpha: 0)],
+      ).createShader(Rect.fromCircle(center: center, radius: size.height));
     canvas.drawCircle(center, size.height, halo);
 
     // نجمة ثمانية صغيرة ذهبية.
@@ -297,12 +303,13 @@ class AppProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = context.finance;
     final primary = Theme.of(context).colorScheme.primary;
-    final c = color ??
+    final c =
+        color ??
         (value >= 1
             ? f.expense
             : value >= 0.85
-                ? f.warning
-                : primary);
+            ? f.warning
+            : primary);
     return ClipRRect(
       borderRadius: AppRadius.brPill,
       child: TweenAnimationBuilder<double>(

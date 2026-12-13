@@ -23,7 +23,7 @@ class MasroofiApp extends ConsumerWidget {
 
     final settings = settingsAsync.asData?.value;
     final flutterThemeMode =
-        settings?.themeMode.flutterThemeMode ?? ThemeMode.system;
+        settings?.themeMode.flutterThemeMode ?? ThemeMode.dark;
     final isReducedMotion = settings?.reducedMotion ?? false;
 
     return MaterialApp.router(

@@ -74,7 +74,7 @@ class FinancialTransaction {
   final int revision;
   final TransactionType type;
 
-  /// المبلغ بوحدة القروش الجديدة (دائماً موجب)
+  /// المبلغ بالوحدة الصغرى للعملة (قروش سورية جديدة أو سنتات دولار).
   final int amountNewSypQirsh;
 
   /// الحساب المصدر (للمصروف/الدخل أو الحساب المسحوب منه في التحويل)
@@ -95,6 +95,9 @@ class FinancialTransaction {
   final CurrencyEra enteredCurrencyEra;
   final String conversionRuleVersion;
   final bool isDeleted;
+
+  String get currencyCode => enteredCurrencyEra.currencyCode;
+  CurrencyEra get displayCurrency => CurrencyEra.forCurrency(currencyCode);
 
   MoneyAmount get amount => MoneyAmount.fromQirsh(amountNewSypQirsh);
 
@@ -143,23 +146,23 @@ class FinancialTransaction {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'revision': revision,
-        'type': type.code,
-        'amountNewSypQirsh': amountNewSypQirsh,
-        'accountId': accountId,
-        'toAccountId': toAccountId,
-        'categoryId': categoryId,
-        'note': note,
-        'occurredAtUtc': occurredAtUtc.toUtc().toIso8601String(),
-        'createdAtUtc': createdAtUtc.toUtc().toIso8601String(),
-        'updatedAtUtc': updatedAtUtc?.toUtc().toIso8601String(),
-        'source': source.code,
-        'spokenOrEnteredAmount': spokenOrEnteredAmount,
-        'enteredCurrencyEra': enteredCurrencyEra.code,
-        'conversionRuleVersion': conversionRuleVersion,
-        'isDeleted': isDeleted,
-      };
+    'id': id,
+    'revision': revision,
+    'type': type.code,
+    'amountNewSypQirsh': amountNewSypQirsh,
+    'accountId': accountId,
+    'toAccountId': toAccountId,
+    'categoryId': categoryId,
+    'note': note,
+    'occurredAtUtc': occurredAtUtc.toUtc().toIso8601String(),
+    'createdAtUtc': createdAtUtc.toUtc().toIso8601String(),
+    'updatedAtUtc': updatedAtUtc?.toUtc().toIso8601String(),
+    'source': source.code,
+    'spokenOrEnteredAmount': spokenOrEnteredAmount,
+    'enteredCurrencyEra': enteredCurrencyEra.code,
+    'conversionRuleVersion': conversionRuleVersion,
+    'isDeleted': isDeleted,
+  };
 
   factory FinancialTransaction.fromJson(Map<String, dynamic> json) {
     return FinancialTransaction(
@@ -178,9 +181,11 @@ class FinancialTransaction {
           : null,
       source: TransactionSource.fromCode(json['source'] as String?),
       spokenOrEnteredAmount: json['spokenOrEnteredAmount'] as String?,
-      enteredCurrencyEra:
-          CurrencyEra.fromCode(json['enteredCurrencyEra'] as String?),
-      conversionRuleVersion: (json['conversionRuleVersion'] as String?) ??
+      enteredCurrencyEra: CurrencyEra.fromCode(
+        json['enteredCurrencyEra'] as String?,
+      ),
+      conversionRuleVersion:
+          (json['conversionRuleVersion'] as String?) ??
           MoneyAmount.defaultConversionRuleVersion,
       isDeleted: (json['isDeleted'] as bool?) ?? false,
     );

@@ -22,11 +22,19 @@ import '../data/local_audio_recorder_service.dart';
 import '../data/voice_analysis_service.dart';
 import '../domain/confirm_voice_candidates_use_case.dart';
 import '../domain/extraction_candidate.dart';
-import 'voice_drafts.dart';
 import 'voice_providers.dart';
 
 /// مراحل جلسة الإدخال الصوتي.
-enum VoicePhase { idle, preparing, listening, processing, review, saving, saved, error }
+enum VoicePhase {
+  idle,
+  preparing,
+  listening,
+  processing,
+  review,
+  saving,
+  saved,
+  error,
+}
 
 /// طريقة الالتقاط المستخدمة في الجلسة الحالية.
 enum CaptureMode { aiAudio, liveText, typed }
@@ -96,31 +104,30 @@ class VoiceSessionState {
     int? savedCount,
     int? savedExpenseQirsh,
     bool? stoppedByWord,
-  }) =>
-      VoiceSessionState(
-        phase: phase ?? this.phase,
-        mode: mode ?? this.mode,
-        captureId: captureId ?? this.captureId,
-        liveText: liveText ?? this.liveText,
-        level: level ?? this.level,
-        levels: levels ?? this.levels,
-        elapsed: elapsed ?? this.elapsed,
-        transcript: transcript ?? this.transcript,
-        candidates: candidates ?? this.candidates,
-        source: source ?? this.source,
-        notice: clearNotice ? null : notice ?? this.notice,
-        error: clearError ? null : error ?? this.error,
-        canRetry: canRetry ?? this.canRetry,
-        savedCount: savedCount ?? this.savedCount,
-        savedExpenseQirsh: savedExpenseQirsh ?? this.savedExpenseQirsh,
-        stoppedByWord: stoppedByWord ?? this.stoppedByWord,
-      );
+  }) => VoiceSessionState(
+    phase: phase ?? this.phase,
+    mode: mode ?? this.mode,
+    captureId: captureId ?? this.captureId,
+    liveText: liveText ?? this.liveText,
+    level: level ?? this.level,
+    levels: levels ?? this.levels,
+    elapsed: elapsed ?? this.elapsed,
+    transcript: transcript ?? this.transcript,
+    candidates: candidates ?? this.candidates,
+    source: source ?? this.source,
+    notice: clearNotice ? null : notice ?? this.notice,
+    error: clearError ? null : error ?? this.error,
+    canRetry: canRetry ?? this.canRetry,
+    savedCount: savedCount ?? this.savedCount,
+    savedExpenseQirsh: savedExpenseQirsh ?? this.savedExpenseQirsh,
+    stoppedByWord: stoppedByWord ?? this.stoppedByWord,
+  );
 }
 
 final voiceSessionProvider =
     NotifierProvider.autoDispose<VoiceSessionController, VoiceSessionState>(
-  VoiceSessionController.new,
-);
+      VoiceSessionController.new,
+    );
 
 /// يدير دورة: استماع ← تحليل ← مراجعة ← حفظ.
 class VoiceSessionController extends Notifier<VoiceSessionState> {
@@ -153,28 +160,38 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
       return;
     }
     _teardown();
+    final previousAudio = state.phase == VoicePhase.saved ? null : _audio;
     _audio = null;
     _stopping = false;
     final captureId = 'quick_${_uuid.v4()}';
-    state = VoiceSessionState(phase: VoicePhase.preparing, captureId: captureId);
+    state = VoiceSessionState(
+      phase: VoicePhase.preparing,
+      captureId: captureId,
+    );
+    if (previousAudio != null) await _deleteAudio(previousAudio);
+    if (!_isCurrentCapture(captureId)) return;
 
     final settings = await ref.read(settingsControllerProvider.future);
     final ctx = await buildVoiceContext(ref, captureId: captureId);
-    if (!ref.mounted) return;
+    if (!_isCurrentCapture(captureId)) return;
     final mode = forceMode ?? _pickMode(settings, ctx.hasAi);
 
     if (mode == CaptureMode.liveText) {
-      await _startLive(settings, fallbackToAudio: ctx.hasAi && forceMode == null);
+      await _startLive(
+        settings,
+        fallbackToAudio: ctx.hasAi && forceMode == null,
+      );
     } else {
       await _startAudio();
     }
   }
 
   CaptureMode _pickMode(AppSettings s, bool hasAi) => switch (s.voiceEngine) {
-        VoiceEngineMode.liveText => CaptureMode.liveText,
-        VoiceEngineMode.aiAudio => hasAi ? CaptureMode.aiAudio : CaptureMode.liveText,
-        VoiceEngineMode.auto => hasAi ? CaptureMode.aiAudio : CaptureMode.liveText,
-      };
+    VoiceEngineMode.liveText => CaptureMode.liveText,
+    VoiceEngineMode.aiAudio =>
+      hasAi ? CaptureMode.aiAudio : CaptureMode.liveText,
+    VoiceEngineMode.auto => hasAi ? CaptureMode.aiAudio : CaptureMode.liveText,
+  };
 
   Future<void> _startAudio() async {
     final recorder = ref.read(audioRecorderServiceProvider);
@@ -184,7 +201,9 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     }
     if (!ref.mounted) return;
     if (permission != MicrophonePermissionStatus.granted) {
-      _fail('يحتاج التطبيق إذن الميكروفون لتسجيل صوتك. فعّله من إعدادات الهاتف.');
+      _fail(
+        'يحتاج التطبيق إذن الميكروفون لتسجيل صوتك. فعّله من إعدادات الهاتف.',
+      );
       return;
     }
     try {
@@ -200,7 +219,10 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     _lastLoudAt = DateTime.now();
     _heardSpeech = false;
     _noiseFloor = 1;
-    state = state.copyWith(phase: VoicePhase.listening, mode: CaptureMode.aiAudio);
+    state = state.copyWith(
+      phase: VoicePhase.listening,
+      mode: CaptureMode.aiAudio,
+    );
     _ampSub = recorder.amplitudeStream.listen(_onAmplitude);
     _startTicker();
   }
@@ -228,7 +250,10 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     }
   }
 
-  Future<void> _startLive(AppSettings settings, {required bool fallbackToAudio}) async {
+  Future<void> _startLive(
+    AppSettings settings, {
+    required bool fallbackToAudio,
+  }) async {
     final live = ref.read(liveSpeechServiceProvider);
     Stream<LiveSpeechUpdate> stream;
     try {
@@ -247,33 +272,42 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     }
     if (!ref.mounted) return;
     _startedAt = DateTime.now();
-    state = state.copyWith(phase: VoicePhase.listening, mode: CaptureMode.liveText);
+    state = state.copyWith(
+      phase: VoicePhase.listening,
+      mode: CaptureMode.liveText,
+    );
     _startTicker();
-    _liveSub = stream.listen((u) {
-      if (!ref.mounted) return;
-      if (u.error != null && state.phase == VoicePhase.listening) {
-        if (u.text.trim().isNotEmpty) {
-          unawaited(_analyzeText(u.text, notice: u.error));
-        } else {
-          _fail(u.error!, canRetry: true);
+    _liveSub = stream.listen(
+      (u) {
+        if (!ref.mounted) return;
+        if (u.error != null && state.phase == VoicePhase.listening) {
+          if (u.text.trim().isNotEmpty) {
+            unawaited(_analyzeText(u.text, notice: u.error));
+          } else {
+            _fail(u.error!, canRetry: true);
+          }
+          return;
         }
-        return;
-      }
-      final levels = [...state.levels, u.level];
-      state = state.copyWith(
-        liveText: VoiceAnalysisService.stripStopWords(u.text),
-        level: u.level,
-        levels: levels.length > 40 ? levels.sublist(levels.length - 40) : levels,
-        stoppedByWord: u.stoppedByWord,
-      );
-      if ((u.ended || u.stoppedByWord) && state.phase == VoicePhase.listening) {
-        unawaited(_finishLive());
-      }
-    }, onDone: () {
-      if (ref.mounted && state.phase == VoicePhase.listening) {
-        unawaited(_finishLive());
-      }
-    });
+        final levels = [...state.levels, u.level];
+        state = state.copyWith(
+          liveText: VoiceAnalysisService.stripStopWords(u.text),
+          level: u.level,
+          levels: levels.length > 40
+              ? levels.sublist(levels.length - 40)
+              : levels,
+          stoppedByWord: u.stoppedByWord,
+        );
+        if ((u.ended || u.stoppedByWord) &&
+            state.phase == VoicePhase.listening) {
+          unawaited(_finishLive());
+        }
+      },
+      onDone: () {
+        if (ref.mounted && state.phase == VoicePhase.listening) {
+          unawaited(_finishLive());
+        }
+      },
+    );
   }
 
   void _startTicker() {
@@ -297,19 +331,30 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
       await _finishLive();
       return;
     }
-    await _ampSub?.cancel();
-    _ampSub = null;
+    final captureId = state.captureId;
     state = state.copyWith(phase: VoicePhase.processing, level: 0);
+    unawaited(_ampSub?.cancel());
+    _ampSub = null;
     try {
-      _audio = await ref.read(audioRecorderServiceProvider).stop();
+      final audio = await ref.read(audioRecorderServiceProvider).stop();
+      if (!_isCurrentCapture(captureId)) {
+        await _deleteAudio(audio);
+        return;
+      }
+      _audio = audio;
     } catch (_) {
-      _fail('تعذر حفظ التسجيل. حاول مرة أخرى.');
+      if (_isCurrentCapture(captureId)) {
+        _fail('تعذر حفظ التسجيل. حاول مرة أخرى.');
+      }
       return;
     }
     if (_audio!.duration < const Duration(milliseconds: 700)) {
       await _discardAudio();
-      _fail('لم أسمع شيئاً واضحاً. اقترب من الميكروفون وتكلم بعد الضغط.',
-          canRetry: true);
+      if (!_isCurrentCapture(captureId)) return;
+      _fail(
+        'لم أسمع شيئاً واضحاً. اقترب من الميكروفون وتكلم بعد الضغط.',
+        canRetry: true,
+      );
       return;
     }
     await _analyzeAudio();
@@ -318,14 +363,19 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   Future<void> _finishLive() async {
     if (state.phase != VoicePhase.listening) return;
     _ticker?.cancel();
+    final captureId = state.captureId;
     state = state.copyWith(phase: VoicePhase.processing, level: 0);
-    final text = await ref.read(liveSpeechServiceProvider).stop();
-    await _liveSub?.cancel();
+    final sub = _liveSub;
     _liveSub = null;
+    final text = await ref.read(liveSpeechServiceProvider).stop();
+    await sub?.cancel();
+    if (!_isCurrentCapture(captureId)) return;
     final finalText = text.isNotEmpty ? text : state.liveText;
     if (finalText.trim().isEmpty) {
-      _fail('لم أسمع شيئاً. اضغط وتكلم، مثلاً: «دفعت تكسي عشرين ألف».',
-          canRetry: true);
+      _fail(
+        'لم أسمع شيئاً. اضغط وتكلم، مثلاً: «دفعت تكسي عشرين ألف».',
+        canRetry: true,
+      );
       return;
     }
     await _analyzeText(finalText);
@@ -334,15 +384,20 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   /// إلغاء الجلسة دون حفظ.
   Future<void> cancel() async {
     final phase = state.phase;
+    if (phase == VoicePhase.saving) return;
+    final mode = state.mode;
+    final audio = _audio;
+    _audio = null;
     _teardown();
-    if (phase == VoicePhase.listening && state.mode == CaptureMode.aiAudio) {
+    state = const VoiceSessionState();
+    if (phase == VoicePhase.listening && mode == CaptureMode.aiAudio) {
       try {
         await ref.read(audioRecorderServiceProvider).cancelAndDelete();
       } catch (_) {}
     } else if (phase == VoicePhase.listening) {
       await ref.read(liveSpeechServiceProvider).cancel();
     }
-    if (ref.mounted) state = const VoiceSessionState();
+    if (phase != VoicePhase.saved && audio != null) await _deleteAudio(audio);
   }
 
   // ───────────────────────────── التحليل ─────────────────────────────
@@ -350,40 +405,38 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   Future<void> _analyzeAudio() async {
     final audio = _audio;
     if (audio == null) return;
+    final captureId = state.captureId;
     state = state.copyWith(phase: VoicePhase.processing, clearError: true);
-    final ctx = await buildVoiceContext(ref, captureId: state.captureId);
     try {
+      final ctx = await buildVoiceContext(ref, captureId: captureId);
+      if (!_isCurrentCapture(captureId)) return;
       final result = await ref
           .read(voiceAnalysisServiceProvider)
           .analyzeAudio(audio.filePath, ctx);
-      if (!ref.mounted) return;
+      if (!_isCurrentCapture(captureId)) return;
       _showReview(result);
     } on AiFailure catch (e) {
-      if (!ref.mounted) return;
-      // الصوت محفوظ: يبقى للمراجعة لاحقاً من السجل.
-      try {
-        await ref.read(voiceDraftsProvider.notifier).saveForLater(
-              audio,
-              needsModel: e is AiNetworkFailure,
-            );
-      } catch (_) {}
+      if (!_isCurrentCapture(captureId)) return;
       _fail(e.message, canRetry: true);
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!_isCurrentCapture(captureId)) return;
       _fail('حدث خطأ غير متوقع أثناء التحليل.', canRetry: true);
     }
   }
 
   Future<void> _analyzeText(String text, {String? notice}) async {
+    final captureId = state.captureId;
     state = state.copyWith(
       phase: VoicePhase.processing,
       transcript: text,
       clearError: true,
     );
-    final ctx = await buildVoiceContext(ref, captureId: state.captureId);
-    final result =
-        await ref.read(voiceAnalysisServiceProvider).analyzeText(text, ctx);
-    if (!ref.mounted) return;
+    final ctx = await buildVoiceContext(ref, captureId: captureId);
+    if (!_isCurrentCapture(captureId)) return;
+    final result = await ref
+        .read(voiceAnalysisServiceProvider)
+        .analyzeText(text, ctx);
+    if (!_isCurrentCapture(captureId)) return;
     _showReview(result, extraNotice: notice);
   }
 
@@ -436,17 +489,20 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   // ───────────────────────────── المراجعة ─────────────────────────────
 
   void updateCandidate(ExtractionCandidate updated) {
-    state = state.copyWith(candidates: [
-      for (final c in state.candidates)
-        c.candidateId == updated.candidateId
-            ? VoiceAnalysisService.recomputeAmbiguities(updated)
-            : c,
-    ]);
+    state = state.copyWith(
+      candidates: [
+        for (final c in state.candidates)
+          c.candidateId == updated.candidateId
+              ? VoiceAnalysisService.recomputeAmbiguities(updated)
+              : c,
+      ],
+    );
   }
 
   void removeCandidate(String candidateId) {
-    final remaining =
-        state.candidates.where((c) => c.candidateId != candidateId).toList();
+    final remaining = state.candidates
+        .where((c) => c.candidateId != candidateId)
+        .toList();
     state = state.copyWith(candidates: remaining);
   }
 
@@ -480,20 +536,27 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     );
     if (!ref.mounted) return;
     if (result.failedCandidates.isNotEmpty) {
-      final failedIds = result.failedCandidates.map((c) => c.candidateId).toSet();
+      final failedIds = result.failedCandidates
+          .map((c) => c.candidateId)
+          .toSet();
       state = state.copyWith(
         phase: VoicePhase.review,
         candidates: [
           for (final c in state.candidates)
             if (failedIds.contains(c.candidateId)) c,
         ],
-        notice: 'حُفظت ${result.committedCandidates.length} وتعذر حفظ '
+        notice:
+            'حُفظت ${result.committedCandidates.length} وتعذر حفظ '
             '${result.failedCandidates.length}. حاول مجدداً.',
       );
       return;
     }
     final expense = result.committedCandidates
-        .where((c) => c.transactionType == TransactionType.expense)
+        .where(
+          (c) =>
+              c.transactionType == TransactionType.expense &&
+              c.enteredCurrencyEra.currencyCode == 'SYP',
+        )
         .fold<int>(0, (s, c) => s + (c.amountNewSypQirsh ?? 0));
     state = state.copyWith(
       phase: VoicePhase.saved,
@@ -523,9 +586,16 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     } catch (_) {}
   }
 
+  bool _isCurrentCapture(String? captureId) =>
+      ref.mounted && state.captureId == captureId;
+
   Future<void> _discardAudio() async {
     final audio = _audio;
-    if (audio == null) return;
+    _audio = null;
+    if (audio != null) await _deleteAudio(audio);
+  }
+
+  Future<void> _deleteAudio(RecordedAudio audio) async {
     try {
       final support = await getApplicationSupportDirectory();
       await LocalAudioRecorderService.deleteRecording(support, audio.filePath);

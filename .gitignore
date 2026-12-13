@@ -59,10 +59,18 @@ app.*.map.json
 *.key
 *.p12
 *.pfx
+*.p8
+*.pkcs12
+*.kdbx
 key.properties
 local.properties
+keystore.properties
+signing.properties
 google-services.json
 GoogleService-Info.plist
+*-firebase-adminsdk-*.json
+service-account*.json
+serviceAccount*.json
 /lib/firebase_options.dart
 .env
 .env.*
@@ -77,6 +85,8 @@ GoogleService-Info.plist
 *.ogg
 *.masroofi_bak
 *.mbak
+*.backup
+/Masroofi_*.zip
 exports/
 asr_diagnostics/
 asr_corpus_data/

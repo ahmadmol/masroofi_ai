@@ -17,6 +17,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var diagnosticPlayer: MediaPlayer? = null
     private val documents = DocumentsChannel(this)
     private val homeEntry = HomeEntryChannel(this)
+    private val fingerprint = FingerprintChannel(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // قبل super.onCreate حتى يكون الإجراء المعلّق جاهزًا عند تهيئة المحرّك.
@@ -44,6 +45,11 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         documents.register(flutterEngine.dartExecutor.binaryMessenger)
         homeEntry.register(flutterEngine.dartExecutor.binaryMessenger)
+        fingerprint.register(flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            ComposeNavigationFactory.viewType,
+            ComposeNavigationFactory(flutterEngine.dartExecutor.binaryMessenger),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masroofi/app_info")
             .setMethodCallHandler { call, result ->
                 if (call.method == "installedVersion") {
@@ -64,10 +70,8 @@ class MainActivity : FlutterFragmentActivity() {
                     return@setMethodCallHandler
                 }
                 val clip = ClipData.newPlainText("FCM", token)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    clip.description.extras = PersistableBundle().apply {
-                        putBoolean("android.content.extra.IS_SENSITIVE", true)
-                    }
+                clip.description.extras = PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
                 }
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 result.success(null)
@@ -77,10 +81,9 @@ class MainActivity : FlutterFragmentActivity() {
                 when (call.method) {
                     "playOriginal" -> {
                         try {
-                            val root = File(filesDir, "voice_temp").canonicalFile
-                            val requested = File(call.argument<String>("path") ?: "").canonicalFile
-                            if (!requested.toPath().startsWith(root.toPath()) ||
-                                requested.name != "recording.wav" || !requested.isFile) {
+                            val requested = File(call.argument<String>("path") ?: "")
+                                .canonicalFileUnder(File(filesDir, "voice_temp"))
+                            if (requested == null || requested.name != "recording.wav") {
                                 result.error("INVALID_AUDIO_PATH", "ملف التسجيل غير صالح", null)
                             } else {
                                 stopPlayback()
@@ -126,6 +129,10 @@ class MainActivity : FlutterFragmentActivity() {
         diagnosticPlayer?.release()
         diagnosticPlayer = null
     }
-    override fun onPause() { stopPlayback(); super.onPause() }
+    override fun onPause() {
+        fingerprint.cancel()
+        stopPlayback()
+        super.onPause()
+    }
     override fun onDestroy() { stopPlayback(); super.onDestroy() }
 }

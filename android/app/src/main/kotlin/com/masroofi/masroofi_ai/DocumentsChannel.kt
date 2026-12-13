@@ -78,9 +78,8 @@ internal class DocumentsChannel(private val activity: FlutterFragmentActivity) {
                         val name = call.argument<String>("suggestedName") ?: throw IOException()
                         val mime = call.argument<String>("mimeType") ?: throw IOException()
                         val source = File(call.argument<String>("sourcePath") ?: throw IOException())
-                            .canonicalFile
-                        if (!source.toPath().startsWith(stagingDirectory.canonicalFile.toPath()) ||
-                            !source.isFile || name.isBlank() || name.contains('/') || name.contains('\\')) {
+                            .canonicalFileUnder(stagingDirectory) ?: throw IOException()
+                        if (name.isBlank() || name.contains('/') || name.contains('\\')) {
                             throw IOException()
                         }
                         if (source.length() > MAX_DOCUMENT_BYTES) throw LimitExceeded()

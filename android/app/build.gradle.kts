@@ -2,6 +2,7 @@ import com.google.gms.googleservices.GoogleServicesTask
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
@@ -11,6 +12,10 @@ android {
     namespace = "com.masroofi.masroofi_ai"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    buildFeatures {
+        compose = true
+    }
 
     compileOptions {
         // flutter_local_notifications يتطلب desugaring لواجهات java.time.
@@ -61,9 +66,13 @@ android {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("androidx.compose.foundation:foundation:1.11.4")
+    implementation("androidx.compose.animation:animation:1.11.4")
+    implementation("androidx.compose.material3:material3:1.4.0")
+    // Both manifests reference native FCM classes. FlutterFire only exposes them at runtime.
+    implementation("com.google.firebase:firebase-messaging:26.0.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("com.google.firebase:firebase-messaging:26.0.2")
 }
 
 // The prod task still fails if its configuration is missing. QA has no client.

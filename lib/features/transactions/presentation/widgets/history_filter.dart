@@ -141,11 +141,15 @@ class HistoryResult {
     required this.transactions,
     required this.incomeQirsh,
     required this.expenseQirsh,
+    required this.usdIncome,
+    required this.usdExpense,
   });
 
   final List<FinancialTransaction> transactions;
   final int incomeQirsh;
   final int expenseQirsh;
+  final int usdIncome;
+  final int usdExpense;
 
   int get netQirsh => incomeQirsh - expenseQirsh;
 }
@@ -166,6 +170,8 @@ HistoryResult applyHistoryFilter(
   final result = <FinancialTransaction>[];
   var income = 0;
   var expense = 0;
+  var usdIncome = 0;
+  var usdExpense = 0;
 
   for (final tx in model.activeTransactions) {
     if (hiddenIds.contains(tx.id)) continue;
@@ -191,6 +197,7 @@ HistoryResult applyHistoryFilter(
         model.accounts[tx.accountId]?.name ?? '',
         model.accounts[tx.toAccountId]?.name ?? '',
         tx.type.displayName,
+        tx.displayCurrency.fullName,
         MoneyFormatter.format(amount: tx.amount, includeCurrency: false),
         tx.spokenOrEnteredAmount ?? '',
       ];
@@ -200,13 +207,20 @@ HistoryResult applyHistoryFilter(
     }
 
     result.add(tx);
-    if (tx.type == TransactionType.income) income += tx.amountNewSypQirsh;
-    if (tx.type == TransactionType.expense) expense += tx.amountNewSypQirsh;
+    if (tx.currencyCode == 'USD') {
+      if (tx.isIncome) usdIncome += tx.amountNewSypQirsh;
+      if (tx.isExpense) usdExpense += tx.amountNewSypQirsh;
+    } else {
+      if (tx.isIncome) income += tx.amountNewSypQirsh;
+      if (tx.isExpense) expense += tx.amountNewSypQirsh;
+    }
   }
 
   return HistoryResult(
     transactions: result,
     incomeQirsh: income,
     expenseQirsh: expense,
+    usdIncome: usdIncome,
+    usdExpense: usdExpense,
   );
 }

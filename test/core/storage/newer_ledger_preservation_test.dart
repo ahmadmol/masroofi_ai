@@ -5,11 +5,15 @@ import 'package:masroofi_ai/core/ledger/ledger_event_types.dart';
 import 'package:masroofi_ai/core/storage/event_envelope.dart';
 import 'package:masroofi_ai/core/storage/local_event_store.dart';
 import 'package:masroofi_ai/core/storage/storage_failure.dart';
+import 'package:masroofi_ai/core/storage/storage_version.dart';
 
 void main() {
   for (final (type, version) in [
     ('FutureLedgerOperation', 1),
-    (LedgerEventTypes.accountCreated, 2),
+    (
+      LedgerEventTypes.accountCreated,
+      StorageVersion.currentEventStoreSchemaVersion + 1,
+    ),
   ]) {
     test(
       'a newer ledger survives startup with an older fallback ($type, $version)',

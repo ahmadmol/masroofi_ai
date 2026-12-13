@@ -34,6 +34,67 @@ void main() {
     });
 
     test(
+      'dollar income and spending stay separate from lira totals after replay',
+      () async {
+        await accountsRepo.createAccount(
+          name: 'دولار',
+          currencyCode: 'USD',
+          openingBalanceQirsh: 0,
+        );
+        await accountsRepo.createAccount(
+          name: 'ليرة',
+          openingBalanceQirsh: 10000,
+        );
+        final initial = LedgerProjection.project(await eventStore.readAll());
+        final usd = initial.accounts.values.singleWhere(
+          (a) => a.currencyCode == 'USD',
+        );
+        final syp = initial.accounts.values.singleWhere(
+          (a) => a.currencyCode == 'SYP',
+        );
+        final today = DateTime.utc(2026, 12, 4);
+        await txRepo.recordTransaction(
+          type: TransactionType.income,
+          amountNewSypQirsh: 50001,
+          accountId: usd.id,
+          categoryId: 'cat_salary',
+          occurredAtUtc: today,
+          enteredCurrencyEra: CurrencyEra.usd,
+        );
+        await txRepo.recordTransaction(
+          type: TransactionType.expense,
+          amountNewSypQirsh: 1234,
+          accountId: usd.id,
+          categoryId: 'cat_food',
+          occurredAtUtc: today,
+          enteredCurrencyEra: CurrencyEra.usd,
+        );
+        await expectLater(
+          txRepo.recordTransaction(
+            type: TransactionType.expense,
+            amountNewSypQirsh: 1234,
+            accountId: syp.id,
+            categoryId: 'cat_food',
+            occurredAtUtc: today,
+            enteredCurrencyEra: CurrencyEra.usd,
+          ),
+          throwsArgumentError,
+        );
+        final ledger = LedgerProjection.project(await eventStore.readAll());
+        expect(ledger.getTotalKnownBalanceQirsh(), 10000);
+        expect(ledger.getTotalKnownBalanceQirsh(currencyCode: 'USD'), 48767);
+        expect(ledger.totalIncomeQirsh, 0);
+        expect(ledger.totalExpensesQirsh, 0);
+        final dollars = ledger.summarizeCashFlow(
+          today,
+          DateTime.utc(2026, 12, 5),
+          currencyCode: 'USD',
+        );
+        expect((dollars.incomeQirsh, dollars.expenseQirsh), (50001, 1234));
+      },
+    );
+
+    test(
       'archive and restore keep history while protecting the default account',
       () async {
         await accountsRepo.createAccount(

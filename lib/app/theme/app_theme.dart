@@ -12,20 +12,20 @@ class AppTheme {
   const AppTheme._();
 
   static ThemeData get lightTheme => _build(
-        scheme: AppColors.lightColorScheme,
-        finance: FinanceColors.light,
-        background: AppColors.lightBackground,
-        text: AppColors.lightTextMain,
-        muted: AppColors.lightTextSecondary,
-      );
+    scheme: AppColors.lightColorScheme,
+    finance: FinanceColors.light,
+    background: AppColors.lightBackground,
+    text: AppColors.lightTextMain,
+    muted: AppColors.lightTextSecondary,
+  );
 
   static ThemeData get darkTheme => _build(
-        scheme: AppColors.darkColorScheme,
-        finance: FinanceColors.dark,
-        background: AppColors.darkBackground,
-        text: AppColors.darkTextMain,
-        muted: AppColors.darkTextSecondary,
-      );
+    scheme: AppColors.darkColorScheme,
+    finance: FinanceColors.dark,
+    background: AppColors.darkBackground,
+    text: AppColors.darkTextMain,
+    muted: AppColors.darkTextSecondary,
+  );
 
   static ThemeData _build({
     required ColorScheme scheme,
@@ -53,7 +53,7 @@ class AppTheme {
       cardColor: scheme.surface,
       textTheme: textTheme,
       fontFamily: AppTypography.fontName,
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       visualDensity: VisualDensity.standard,
       extensions: [finance],
       appBarTheme: AppBarTheme(
@@ -63,8 +63,9 @@ class AppTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        systemOverlayStyle:
-            isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        systemOverlayStyle: isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
         iconTheme: IconThemeData(color: text),
         titleTextStyle: textTheme.titleLarge,
       ),
@@ -108,16 +109,19 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: scheme.inverseSurface,
-        contentTextStyle:
-            textTheme.bodyMedium?.copyWith(color: scheme.onInverseSurface),
+        contentTextStyle: textTheme.bodyMedium?.copyWith(
+          color: scheme.onInverseSurface,
+        ),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.br16),
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? AppColors.darkSurfaceVariant : scheme.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        fillColor: scheme.surfaceContainer,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: inputBorder(scheme.outlineVariant),
         enabledBorder: inputBorder(scheme.outlineVariant),
         focusedBorder: inputBorder(scheme.primary, 1.5),
@@ -130,9 +134,13 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: AppColors.mint,
+          foregroundColor: AppColors.onMint,
           minimumSize: const Size(64, 50),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.br16),
-          textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.br12),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -164,8 +172,9 @@ class AppTheme {
         secondarySelectedColor: scheme.primary,
         disabledColor: scheme.surfaceContainerHigh,
         labelStyle: textTheme.labelMedium?.copyWith(color: scheme.primary),
-        secondaryLabelStyle:
-            textTheme.labelMedium?.copyWith(color: scheme.onPrimary),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onPrimary,
+        ),
         side: BorderSide(color: scheme.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: AppRadius.brPill),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

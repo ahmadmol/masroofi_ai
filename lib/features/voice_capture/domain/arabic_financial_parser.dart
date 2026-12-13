@@ -172,7 +172,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
         continue;
       }
 
-      // فحص العملات غير المدعومة (دولار، يورو، ريال...)
+      // فحص العملات غير المدعومة.
       if (_hasUnsupportedCurrency(normalizedClause)) {
         candidates.add(
           ExtractionCandidate(
@@ -202,7 +202,8 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
         unspecifiedEraIsNew: context.unspecifiedEraIsNew,
       );
 
-      if (amountResult.detectedEra != null) {
+      if (amountResult.detectedEra != null &&
+          amountResult.detectedEra != CurrencyEra.usd) {
         inheritedEra = amountResult.detectedEra;
       }
 
@@ -215,10 +216,19 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
           : correctedIntent;
 
       // 6. استخراج الحساب
+      final currency =
+          (amountResult.detectedEra ?? context.preferredCurrencyEra)
+              .currencyCode;
+      final matchingAccounts = context.activeAccounts
+          .where((a) => a.currencyCode == currency)
+          .toList();
       final accountResult = _detectAccounts(
         effectiveNormalized,
-        context.activeAccounts,
-        defaultAccountId: context.defaultAccountId,
+        matchingAccounts,
+        defaultAccountId:
+            matchingAccounts.any((a) => a.id == context.defaultAccountId)
+            ? context.defaultAccountId
+            : null,
         isTransfer: intentResult.intent == TransactionIntent.transfer,
       );
 
@@ -558,8 +568,12 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
 
   /// فحص العملات غير المدعومة في حساب الليرة السورية
   static bool _hasUnsupportedCurrency(String norm) {
-    return norm.contains('دولار') ||
-        norm.contains('يورو') ||
+    return norm.contains('يورو') ||
+        RegExp(r'[€£₺¥﷼]').hasMatch(norm) ||
+        RegExp(
+          r'\b(?:eur|try|gbp|sar|aed)\b',
+          caseSensitive: false,
+        ).hasMatch(norm) ||
         norm.contains('ريال') ||
         norm.contains('درهم') ||
         norm.contains('ليره تركي');
@@ -591,7 +605,15 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
         type: TransactionType.transfer,
       );
     }
-    if (_hasTerm(norm, const ['قبضت', 'استلمت', 'اجاني', 'جاني', 'ربحت'])) {
+    if (_hasTerm(norm, const [
+      'قبضت',
+      'استلمت',
+      'اجاني',
+      'جاني',
+      'ربحت',
+      'اخدت',
+      'اخذت',
+    ])) {
       return (intent: TransactionIntent.income, type: TransactionType.income);
     }
     if (_hasTerm(norm, const ['صرفت', 'دفعت', 'اشتريت', 'طلعت مني'])) {
@@ -610,6 +632,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
       'تكسي',
       'تاكسي',
       'سرفيس',
+      'سيرفيس',
       'خضره',
       'لحمه',
       'ثياب',
@@ -663,7 +686,10 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
     final marker = eraMarker.firstMatch(suffix);
     final conflict =
         marker != null && eraMarker.hasMatch(suffix.substring(marker.end));
-    final era = conflict
+    final era =
+        RegExp(r'دولار|\busd\b|\$', caseSensitive: false).hasMatch(normClause)
+        ? CurrencyEra.usd
+        : conflict
         ? null
         : switch (marker?.group(1)) {
             'قديم' || 'قديمه' || 'بالقديم' || 'ق' => CurrencyEra.oldEra,
@@ -710,7 +736,8 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
       if (phrase.amount > 0 &&
           phrase.amount <= MoneyAmount.maxSafeQirsh ~/ unit) {
         qirsh = phrase.amount * unit;
-      } else if (phrase.amount == 0 && era == CurrencyEra.newEra) {
+      } else if (phrase.amount == 0 &&
+          (era == CurrencyEra.newEra || era == CurrencyEra.usd)) {
         qirsh = 50;
       }
     }
@@ -972,6 +999,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
       'تكسي',
       'تاكسي',
       'سرفيس',
+      'سيرفيس',
       'باص',
       'كراج',
     ])) {
@@ -995,6 +1023,7 @@ class DeterministicArabicFinancialParser implements ArabicFinancialParser {
       'ماركت',
       'دكان',
       'غدا',
+      'غذاء',
       'شاورما',
       'مطعم',
     ])) {

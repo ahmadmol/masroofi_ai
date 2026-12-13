@@ -291,6 +291,7 @@ class _BudgetsAndObligationsTabViewState
                   final month = _budgetMonth;
                   showModalBottomSheet<void>(
                     context: context,
+                    useRootNavigator: true,
                     isScrollControlled: true,
                     isDismissible: false,
                     enableDrag: false,
@@ -675,8 +676,11 @@ class _BudgetsAndObligationsTabViewState
     final dueLabel =
         '${oblg.frequency.displayName} · $dateLabel ${dateFormat.format(dueDate)}';
 
-    final (BadgeTone tone, String statusLabel, IconData statusIcon) =
-        schedule.needsReview
+    final (
+      BadgeTone tone,
+      String statusLabel,
+      IconData statusIcon,
+    ) = schedule.needsReview
         ? (BadgeTone.warning, 'يحتاج مراجعة', Icons.edit_calendar_rounded)
         : switch (status) {
             ObligationStatus.paid => (

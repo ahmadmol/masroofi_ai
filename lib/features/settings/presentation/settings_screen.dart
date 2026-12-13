@@ -10,6 +10,7 @@ import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/errors/failure_messages.dart';
 import '../../../core/notifications/local_notification_service.dart';
 import '../../../core/security/app_lock_controller.dart';
+import '../../../core/security/dashboard_visibility.dart';
 import '../../../core/storage/data_integrity_report.dart';
 import '../../../core/storage/local_event_store_provider.dart';
 import '../../backup_restore/data/backup_restore_service.dart';
@@ -264,11 +265,18 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       title: const Text('حجب الأرقام في الواجهة الرئيسية'),
                       subtitle: const Text(
-                        'إخفاء المبالغ والرصيد لحماية الخصوصية من الفضوليين',
+                        'عرض المبالغ المخفية يتطلب بصمة الإصبع',
                       ),
                       value: settings.maskAmountsOnDashboard,
-                      onChanged: (val) =>
-                          controller.updateMaskAmountsOnDashboard(val),
+                      onChanged: (hide) async {
+                        if (!hide &&
+                            !await verifyDashboardFingerprint(context)) {
+                          return;
+                        }
+                        if (context.mounted) {
+                          await controller.updateMaskAmountsOnDashboard(hide);
+                        }
+                      },
                     ),
                   ],
                 ),

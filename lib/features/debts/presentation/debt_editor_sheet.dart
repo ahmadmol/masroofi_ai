@@ -43,6 +43,7 @@ class DebtEditorSheet extends ConsumerStatefulWidget {
   }) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => DebtEditorSheet(
@@ -92,8 +93,8 @@ class _DebtEditorSheetState extends ConsumerState<DebtEditorSheet> {
           : _DebtKind.borrow;
     }
     _contactController = TextEditingController(
-      text: debt?.contactName ??
-          (_kind == _DebtKind.workAdvance ? 'الشغل' : ''),
+      text:
+          debt?.contactName ?? (_kind == _DebtKind.workAdvance ? 'الشغل' : ''),
     );
     _noteController = TextEditingController(
       text: DebtTags.userNote(debt?.note) ?? '',
@@ -165,7 +166,8 @@ class _DebtEditorSheetState extends ConsumerState<DebtEditorSheet> {
           contactName: _contactController.text.trim(),
           amountNewSypQirsh: parsedQirsh,
           dueDateUtc: _dueDate?.toUtc(),
-          clearDueDate: _dueDate == null && widget.initialDebt!.dueDateUtc != null,
+          clearDueDate:
+              _dueDate == null && widget.initialDebt!.dueDateUtc != null,
           currencyEra: enteredEra,
           note: _composedNote,
         );
@@ -234,7 +236,11 @@ class _DebtEditorSheetState extends ConsumerState<DebtEditorSheet> {
     final isEditing = widget.initialDebt != null;
 
     final ledgerModel = ref.watch(ledgerReadModelProvider).asData?.value;
-    final activeAccounts = ledgerModel?.activeAccounts ?? [];
+    final activeAccounts =
+        ledgerModel?.activeAccounts
+            .where((a) => a.currencyCode == 'SYP')
+            .toList() ??
+        [];
 
     final liveQirsh = MoneyParser.tryParseNewSyp(
       _amountController.text.trim(),
@@ -531,7 +537,11 @@ class _DateField extends StatelessWidget {
 }
 
 /// أيقونة نوع الدين في الورقة (تُستخدم أيضاً في التفاصيل).
-Widget debtKindIcon(BuildContext context, FinancialDebt debt, {double size = 44}) {
+Widget debtKindIcon(
+  BuildContext context,
+  FinancialDebt debt, {
+  double size = 44,
+}) {
   final f = context.finance;
   final isWork = DebtTags.isWorkAdvance(debt);
   final isLend = debt.type == DebtType.lend;

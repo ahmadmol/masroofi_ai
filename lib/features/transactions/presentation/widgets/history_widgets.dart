@@ -8,6 +8,7 @@ import '../../../../core/design_system/tokens/app_spacing.dart';
 import '../../../../core/design_system/tokens/app_typography.dart';
 import '../../../../core/design_system/tokens/finance_colors.dart';
 import '../../../../core/ledger/ledger_projection.dart';
+import '../../../../core/money/currency_era.dart';
 import '../../../../core/money/money_amount.dart';
 import '../../../../core/money/money_formatter.dart';
 import '../../../categories/presentation/category_icons.dart';
@@ -57,6 +58,7 @@ class HistorySummaryStrip extends StatelessWidget {
     required this.expenseQirsh,
     required this.masked,
     this.onToggleMask,
+    this.era = CurrencyEra.newEra,
   });
 
   final String caption;
@@ -64,6 +66,7 @@ class HistorySummaryStrip extends StatelessWidget {
   final int expenseQirsh;
   final bool masked;
   final VoidCallback? onToggleMask;
+  final CurrencyEra era;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +87,9 @@ class HistorySummaryStrip extends StatelessWidget {
     );
 
     return AppCard(
-      key: const ValueKey('history-summary'),
+      key: ValueKey(
+        era == CurrencyEra.usd ? 'history-usd-summary' : 'history-summary',
+      ),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.s16,
         AppSpacing.s8,
@@ -161,9 +166,10 @@ class HistorySummaryStrip extends StatelessWidget {
     );
   }
 
-  static String _fmt(MoneyAmount amount, {bool showSign = false}) =>
+  String _fmt(MoneyAmount amount, {bool showSign = false}) =>
       MoneyFormatter.format(
         amount: amount,
+        era: era,
         showSign: showSign,
         abbreviateCurrency: true,
       );
@@ -226,16 +232,14 @@ class HistoryDayHeader extends StatelessWidget {
     super.key,
     required this.day,
     required this.count,
-    required this.netQirsh,
-    required this.hasFlows,
+    required this.nets,
     required this.masked,
     this.onTap,
   });
 
   final DateTime day;
   final int count;
-  final int netQirsh;
-  final bool hasFlows;
+  final Map<String, int> nets;
   final bool masked;
   final VoidCallback? onTap;
 
@@ -244,11 +248,6 @@ class HistoryDayHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final f = context.finance;
     final isToday = HistoryDates.sameDay(day, DateTime.now());
-    final netColor = netQirsh > 0
-        ? f.income
-        : netQirsh < 0
-        ? f.expense
-        : f.textMuted;
 
     return Padding(
       padding: const EdgeInsets.only(
@@ -293,7 +292,7 @@ class HistoryDayHeader extends StatelessWidget {
                 const SizedBox(width: AppSpacing.s6),
                 AppStatusBadge(label: '$count', dense: true),
                 const Spacer(),
-                if (hasFlows) ...[
+                if (nets.isNotEmpty) ...[
                   Text(
                     'الصافي ',
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -301,22 +300,34 @@ class HistoryDayHeader extends StatelessWidget {
                     ),
                   ),
                   Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        masked
-                            ? _masked
-                            : MoneyFormatter.format(
-                                amount: MoneyAmount.fromQirsh(netQirsh),
-                                showSign: true,
-                                abbreviateCurrency: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (masked)
+                          const Text(_masked)
+                        else
+                          for (final entry in nets.entries)
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                MoneyFormatter.format(
+                                  amount: MoneyAmount.fromQirsh(entry.value),
+                                  era: CurrencyEra.forCurrency(entry.key),
+                                  showSign: true,
+                                  abbreviateCurrency: true,
+                                ),
+                                style: AppTypography.moneyStat.copyWith(
+                                  fontSize: 13,
+                                  color: entry.value > 0
+                                      ? f.income
+                                      : entry.value < 0
+                                      ? f.expense
+                                      : f.textMuted,
+                                ),
                               ),
-                        textDirection: TextDirection.rtl,
-                        style: AppTypography.moneyStat.copyWith(
-                          fontSize: 13,
-                          color: netColor,
-                        ),
-                      ),
+                            ),
+                      ],
                     ),
                   ),
                 ],
@@ -376,12 +387,14 @@ class HistoryTransactionTile extends StatelessWidget {
     final Widget amount = switch (tx.type) {
       TransactionType.expense => AmountText(
         amount: -tx.amount,
+        era: tx.displayCurrency,
         colorType: AmountColorType.expense,
         abbreviateCurrency: true,
         style: amountStyle,
       ),
       TransactionType.income => AmountText(
         amount: tx.amount,
+        era: tx.displayCurrency,
         colorType: AmountColorType.income,
         showSign: true,
         abbreviateCurrency: true,
@@ -395,6 +408,7 @@ class HistoryTransactionTile extends StatelessWidget {
           Flexible(
             child: AmountText(
               amount: tx.amount,
+              era: tx.displayCurrency,
               abbreviateCurrency: true,
               style: amountStyle?.copyWith(color: f.transfer),
             ),

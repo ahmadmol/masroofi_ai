@@ -100,12 +100,12 @@ class LedgerReadModel {
 
   /// إجمالي المصاريف المسجلة في كامل الدفتر (Script 05)
   int get totalExpensesQirsh => activeTransactions
-      .where((tx) => tx.type == TransactionType.expense)
+      .where((tx) => tx.isExpense && tx.currencyCode == 'SYP')
       .fold(0, (sum, tx) => sum + tx.amountNewSypQirsh);
 
   /// إجمالي الدخل المسجل في كامل الدفتر (Script 05)
   int get totalIncomeQirsh => activeTransactions
-      .where((tx) => tx.type == TransactionType.income)
+      .where((tx) => tx.isIncome && tx.currencyCode == 'SYP')
       .fold(0, (sum, tx) => sum + tx.amountNewSypQirsh);
 
   /// التصنيفات النشطة لنوع محدد (مصروف أو دخل)
@@ -196,7 +196,9 @@ class LedgerReadModel {
 
     var spent = 0;
     for (final tx in activeTransactions) {
-      if (tx.type == TransactionType.expense && tx.categoryId == categoryId) {
+      if (tx.isExpense &&
+          tx.currencyCode == 'SYP' &&
+          tx.categoryId == categoryId) {
         if (!tx.occurredAtUtc.isBefore(startOfMonthUtc) &&
             tx.occurredAtUtc.isBefore(endOfMonthUtc)) {
           spent += tx.amountNewSypQirsh;
@@ -252,6 +254,7 @@ class LedgerReadModel {
         }
       }
     }
+    if (account.currencyCode != 'SYP') return total;
     // أثر حركات النقد المرتبطة بالديون والسلف
     for (final debt in activeDebts) {
       if (debt.accountId == accountId) {
@@ -292,6 +295,7 @@ class LedgerReadModel {
         }
       }
     }
+    if (accounts[accountId]?.currencyCode == 'USD') return net;
     for (final debt in activeDebts) {
       if (debt.accountId == accountId) {
         if (debt.type == DebtType.lend) {
@@ -318,8 +322,10 @@ class LedgerReadModel {
   /// - إذا كانت جميع الحسابات النشطة ذات رصيد افتتاحي معروف، يعيد المجموع الكلي الدقيق.
   /// - إذا كان هناك حساب نشط واحد على الأقل بلا رصيد افتتاحي معروف، يعيد `null`
   ///   (حفاظاً على الشفافية المالية وعدم اختلاق إجمالي كاذب).
-  int? getTotalKnownBalanceQirsh() {
-    final active = activeAccounts;
+  int? getTotalKnownBalanceQirsh({String currencyCode = 'SYP'}) {
+    final active = activeAccounts.where(
+      (account) => account.currencyCode == currencyCode,
+    );
     if (active.isEmpty) return 0;
 
     var sum = 0;
@@ -336,10 +342,14 @@ class LedgerReadModel {
   /// مجموع المصاريف النشطة في نافذة زمنية محددة [startUtc, endUtc)
   ///
   /// التحويلات لا تدخل هنا مطلقاً.
-  int getExpensesInWindowQirsh(DateTime startUtc, DateTime endUtc) {
+  int getExpensesInWindowQirsh(
+    DateTime startUtc,
+    DateTime endUtc, {
+    String currencyCode = 'SYP',
+  }) {
     var sum = 0;
     for (final tx in activeTransactions) {
-      if (tx.type == TransactionType.expense) {
+      if (tx.isExpense && tx.currencyCode == currencyCode) {
         if (!tx.occurredAtUtc.isBefore(startUtc) &&
             tx.occurredAtUtc.isBefore(endUtc)) {
           sum += tx.amountNewSypQirsh;
@@ -352,10 +362,14 @@ class LedgerReadModel {
   /// مجموع الدخل النشط في نافذة زمنية محددة [startUtc, endUtc)
   ///
   /// الرصيد الافتتاحي والتحويلات لا تدخل هنا مطلقاً.
-  int getIncomeInWindowQirsh(DateTime startUtc, DateTime endUtc) {
+  int getIncomeInWindowQirsh(
+    DateTime startUtc,
+    DateTime endUtc, {
+    String currencyCode = 'SYP',
+  }) {
     var sum = 0;
     for (final tx in activeTransactions) {
-      if (tx.type == TransactionType.income) {
+      if (tx.isIncome && tx.currencyCode == currencyCode) {
         if (!tx.occurredAtUtc.isBefore(startUtc) &&
             tx.occurredAtUtc.isBefore(endUtc)) {
           sum += tx.amountNewSypQirsh;
@@ -378,13 +392,18 @@ class LedgerReadModel {
     int movementCount,
     Map<String?, int> expensesByCategory,
   })
-  summarizeCashFlow(DateTime startUtc, DateTime endUtc) {
+  summarizeCashFlow(
+    DateTime startUtc,
+    DateTime endUtc, {
+    String currencyCode = 'SYP',
+  }) {
     var income = 0;
     var expense = 0;
     var count = 0;
     final byCategory = <String?, int>{};
     for (final tx in transactions.values) {
       if (tx.isDeleted ||
+          tx.currencyCode != currencyCode ||
           tx.isTransfer ||
           tx.occurredAtUtc.isBefore(startUtc) ||
           !tx.occurredAtUtc.isBefore(endUtc)) {

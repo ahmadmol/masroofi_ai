@@ -27,6 +27,7 @@ class DebtPaymentSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context, FinancialDebt debt) {
     return showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => DebtPaymentSheet(debt: debt),
@@ -140,7 +141,11 @@ class _DebtPaymentSheetState extends ConsumerState<DebtPaymentSheet> {
     final f = context.finance;
     const preferredEra = CurrencyEra.newEra;
     final ledgerModel = ref.watch(ledgerReadModelProvider).asData?.value;
-    final activeAccounts = ledgerModel?.activeAccounts ?? [];
+    final activeAccounts =
+        ledgerModel?.activeAccounts
+            .where((a) => a.currencyCode == 'SYP')
+            .toList() ??
+        [];
 
     final debt = widget.debt;
     final isLend = debt.type == DebtType.lend;

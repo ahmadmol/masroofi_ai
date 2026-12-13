@@ -12,9 +12,10 @@ import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_projection.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
+import '../../../core/money/currency_era.dart';
+import '../../../core/security/dashboard_visibility.dart';
 import '../../settings/presentation/settings_controller.dart';
 import '../../voice_capture/presentation/voice_capture_sheet.dart';
-import '../../voice_capture/presentation/voice_draft_entries.dart';
 import '../data/event_sourced_transactions_repository.dart';
 import '../domain/financial_transaction.dart';
 import 'day_details_screen.dart';
@@ -191,7 +192,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     const SizedBox(width: AppSpacing.s4),
                     IconButton.filledTonal(
                       key: const ValueKey('history-add'),
-                      tooltip: 'إضافة حركة',
+                      tooltip: 'إضافة حركة مالية',
                       onPressed: () => TransactionEditorScreen.show(context),
                       icon: const Icon(Icons.add_rounded),
                     ),
@@ -208,10 +209,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         AppSpacing.s16,
         AppSpacing.s8,
         AppSpacing.s16,
-        120,
+        AppSpacing.s24,
       ),
       children: [
-        const VoiceDraftEntries(),
         const SizedBox(height: AppSpacing.s48),
         FadeSlideIn(
           child: AppEmptyState(
@@ -251,7 +251,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       hiddenIds: _hidden,
     );
 
-    final entries = <_Entry>[const _DraftsEntry(), const _SummaryEntry()];
+    final entries = <_Entry>[
+      const _SummaryEntry(CurrencyEra.newEra),
+      if (result.usdIncome != 0 || result.usdExpense != 0)
+        const _SummaryEntry(CurrencyEra.usd),
+    ];
     if (result.transactions.isEmpty) {
       entries.add(const _NoMatchEntry());
     } else {
@@ -264,19 +268,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         days.last.$2.add(tx);
       }
       for (final (day, txs) in days) {
-        var net = 0;
-        var flows = false;
+        final nets = <String, int>{};
         for (final tx in txs) {
-          if (tx.type == TransactionType.income) {
-            net += tx.amountNewSypQirsh;
-            flows = true;
-          } else if (tx.type == TransactionType.expense) {
-            net -= tx.amountNewSypQirsh;
-            flows = true;
-          }
+          if (tx.isTransfer) continue;
+          nets[tx.currencyCode] =
+              (nets[tx.currencyCode] ?? 0) +
+              (tx.isIncome ? tx.amountNewSypQirsh : -tx.amountNewSypQirsh);
         }
         entries
-          ..add(_DayEntry(day, txs.length, net, flows))
+          ..add(_DayEntry(day, txs.length, nets))
           ..addAll(txs.map(_TxEntry.new));
       }
     }
@@ -290,35 +290,43 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         AppSpacing.s16,
         AppSpacing.s4,
         AppSpacing.s16,
-        120,
+        AppSpacing.s24,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
         final Widget child = switch (entry) {
-          _DraftsEntry() => const VoiceDraftEntries(),
-          _SummaryEntry() => HistorySummaryStrip(
-            caption: caption,
-            incomeQirsh: result.incomeQirsh,
-            expenseQirsh: result.expenseQirsh,
+          _SummaryEntry(:final currency) => HistorySummaryStrip(
+            caption: currency == CurrencyEra.usd ? 'حركات الدولار' : caption,
+            era: currency,
+            incomeQirsh: currency == CurrencyEra.usd
+                ? result.usdIncome
+                : result.incomeQirsh,
+            expenseQirsh: currency == CurrencyEra.usd
+                ? result.usdExpense
+                : result.expenseQirsh,
             masked: masked,
             onToggleMask: settings == null
                 ? null
-                : () => ref
-                      .read(settingsControllerProvider.notifier)
-                      .updateMaskAmountsOnDashboard(!masked),
+                : () async {
+                    if (masked && !await verifyDashboardFingerprint(context)) {
+                      return;
+                    }
+                    if (!mounted || !context.mounted) return;
+                    await ref
+                        .read(settingsControllerProvider.notifier)
+                        .updateMaskAmountsOnDashboard(!masked);
+                  },
           ),
           _NoMatchEntry() => _buildNoMatch(context, filter),
-          _DayEntry(:final day, :final count, :final net, :final flows) =>
-            HistoryDayHeader(
-              key: ValueKey('history-day-${day.toIso8601String()}'),
-              day: day,
-              count: count,
-              netQirsh: net,
-              hasFlows: flows,
-              masked: masked,
-              onTap: () => DayDetailsScreen.show(context, day),
-            ),
+          _DayEntry(:final day, :final count, :final nets) => HistoryDayHeader(
+            key: ValueKey('history-day-${day.toIso8601String()}'),
+            day: day,
+            count: count,
+            nets: nets,
+            masked: masked,
+            onTap: () => DayDetailsScreen.show(context, day),
+          ),
           _TxEntry(:final tx) => _buildRow(context, model, tx),
         };
         return index < 12 ? FadeSlideIn(index: index, child: child) : child;
@@ -478,12 +486,9 @@ sealed class _Entry {
   const _Entry();
 }
 
-class _DraftsEntry extends _Entry {
-  const _DraftsEntry();
-}
-
 class _SummaryEntry extends _Entry {
-  const _SummaryEntry();
+  const _SummaryEntry(this.currency);
+  final CurrencyEra currency;
 }
 
 class _NoMatchEntry extends _Entry {
@@ -491,11 +496,10 @@ class _NoMatchEntry extends _Entry {
 }
 
 class _DayEntry extends _Entry {
-  const _DayEntry(this.day, this.count, this.net, this.flows);
+  const _DayEntry(this.day, this.count, this.nets);
   final DateTime day;
   final int count;
-  final int net;
-  final bool flows;
+  final Map<String, int> nets;
 }
 
 class _TxEntry extends _Entry {

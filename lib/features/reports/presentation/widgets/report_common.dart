@@ -10,6 +10,7 @@ import '../../../../core/design_system/tokens/finance_colors.dart';
 import '../../../../core/ledger/ledger_projection.dart';
 import '../../../../core/money/currency_era.dart';
 import '../../../../core/money/money_amount.dart';
+import '../../../../core/money/money_formatter.dart';
 import '../../../categories/presentation/category_icons.dart';
 import '../../../transactions/domain/financial_transaction.dart';
 import '../../domain/report_aggregator.dart';
@@ -24,6 +25,14 @@ class ReportDisplay {
 
   final CurrencyEra era;
   final bool masked;
+
+  String format(int minorUnits) => masked
+      ? kMaskedAmount
+      : MoneyFormatter.format(
+          amount: MoneyAmount.fromQirsh(minorUnits),
+          era: era,
+          abbreviateCurrency: true,
+        );
 }
 
 /// مبلغ يحترم إعداد الإخفاء ويعتمد [AmountText] عند الإظهار.

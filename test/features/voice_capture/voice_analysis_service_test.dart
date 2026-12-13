@@ -34,20 +34,24 @@ void main() {
   final now = DateTime(2026, 12, 2, 18, 30);
 
   VoiceAnalysisContext ctx({String? key}) => VoiceAnalysisContext(
-        captureId: 'quick_test',
-        nowLocal: now,
-        accounts: accounts,
-        categories: categories,
-        defaultAccountId: 'acc_cash',
-        apiKey: key,
-      );
+    captureId: 'quick_test',
+    nowLocal: now,
+    accounts: accounts,
+    categories: categories,
+    defaultAccountId: 'acc_cash',
+    apiKey: key,
+  );
 
   VoiceAnalysisService service([http.Client? client]) => VoiceAnalysisService(
-        client: GeminiClient(httpClient: client ?? MockClient((_) async {
-          throw StateError('network must not be used');
-        })),
-        localParser: const DeterministicArabicFinancialParser(),
-      );
+    client: GeminiClient(
+      httpClient:
+          client ??
+          MockClient((_) async {
+            throw StateError('network must not be used');
+          }),
+    ),
+    localParser: const DeterministicArabicFinancialParser(),
+  );
 
   group('mapItem — قاعدة العملة السورية', () {
     test('بدون ذكر الحقبة: الرقم يبقى كما هو بالجديدة', () {
@@ -64,7 +68,7 @@ void main() {
       expect(c.accountId, 'acc_cash');
     });
 
-    test('«قديمة» تعني القسمة على 100', () {
+    test('تسجيل ليرة قديمة مرفوض', () {
       final c = service().mapItem({
         'type': 'expense',
         'amount': 200000,
@@ -76,6 +80,8 @@ void main() {
       expect(c.amountNewSypQirsh, 200000);
       expect(c.amount2000New, isTrue);
       expect(c.enteredCurrencyEra, CurrencyEra.oldEra);
+      expect(c.canBeCommitted, isFalse);
+      expect(c.ambiguities, contains(AmbiguityReason.unsupportedCurrency));
     });
 
     test('تصنيف غير صالح يرجع إلى «مصاريف أخرى»', () {
@@ -118,21 +124,23 @@ void main() {
     });
 
     test('الديون والعملات الأجنبية لا تُحفظ كمصروف', () {
-      final debt = service().mapItem(
-        {'type': 'debt', 'amount': 50000, 'era': 'unspecified', 'note': 'دين'},
-        ctx(),
-      );
+      final debt = service().mapItem({
+        'type': 'debt',
+        'amount': 50000,
+        'era': 'unspecified',
+        'note': 'دين',
+      }, ctx());
       expect(debt.intent, TransactionIntent.debtUnsupported);
       expect(debt.canBeCommitted, isFalse);
-      final usd = service().mapItem({
+      final euro = service().mapItem({
         'type': 'expense',
         'amount': 20,
         'era': 'unspecified',
-        'currency': 'USD',
+        'currency': 'EUR',
         'note': 'شي',
       }, ctx());
-      expect(usd.ambiguities, contains(AmbiguityReason.unsupportedCurrency));
-      expect(usd.canBeCommitted, isFalse);
+      expect(euro.ambiguities, contains(AmbiguityReason.unsupportedCurrency));
+      expect(euro.canBeCommitted, isFalse);
     });
 
     test('مبلغ صفري يحتاج مراجعة', () {
@@ -148,14 +156,53 @@ void main() {
     });
   });
 
+  test('الدولار يرتبط بحساب دولار وأخدت تُفهم كدخل', () async {
+    final context = VoiceAnalysisContext(
+      captureId: 'currencies',
+      nowLocal: now,
+      accounts: [
+        ...accounts,
+        FinancialAccount(
+          id: 'usd',
+          name: 'دولار',
+          currencyCode: 'USD',
+          createdAtUtc: now.toUtc(),
+        ),
+      ],
+      categories: categories,
+      defaultAccountId: 'acc_cash',
+    );
+    final result = await service().analyzeText(
+      'أخدت راتبي 500 دولار وبعدين صرفت 10 سرفيس',
+      context,
+    );
+    final salary = result.candidates.first;
+    expect(salary.transactionType, TransactionType.income);
+    expect(salary.enteredCurrencyEra, CurrencyEra.usd);
+    expect(salary.amountNewSypQirsh, 50000);
+    expect(salary.accountId, 'usd');
+    expect(salary.canBeCommitted, isTrue);
+    final transport = result.candidates.last;
+    expect(transport.categoryId, 'cat_transport');
+    expect(transport.transactionType, TransactionType.expense);
+    expect(transport.enteredCurrencyEra, CurrencyEra.newEra);
+    expect(transport.accountId, 'acc_cash');
+  });
+
   group('كلمات الإيقاف', () {
     test('تحذف من نهاية النص فقط', () {
       expect(
         VoiceAnalysisService.stripStopWords('دفعت تكسي عشرين ألف خلص'),
         'دفعت تكسي عشرين ألف',
       );
-      expect(VoiceAnalysisService.stripStopWords('اشتريت خبز، stop'), 'اشتريت خبز');
-      expect(VoiceAnalysisService.stripStopWords('خلصت الجرة بس هيك'), 'خلصت الجرة');
+      expect(
+        VoiceAnalysisService.stripStopWords('اشتريت خبز، stop'),
+        'اشتريت خبز',
+      );
+      expect(
+        VoiceAnalysisService.stripStopWords('خلصت الجرة بس هيك'),
+        'خلصت الجرة',
+      );
       expect(VoiceAnalysisService.endsWithStopWord('دفعت فاتورة وقف'), isTrue);
       expect(VoiceAnalysisService.endsWithStopWord('تخلص المصاري'), isFalse);
     });
@@ -173,12 +220,16 @@ void main() {
       expect(result.transcript.contains('خلص'), isFalse);
     });
 
-    test('ميتين ألف قديمة = 2000 جديدة', () async {
+    test('المحلل المحلي يمنع حفظ حركة بليرة قديمة', () async {
       final result = await service().analyzeText(
         'دفعت ميتين ألف قديمة مواصلات',
         ctx(),
       );
-      expect(result.candidates.single.amountNewSypQirsh, 200000);
+      expect(result.candidates.single.canBeCommitted, isFalse);
+      expect(
+        result.candidates.single.ambiguities,
+        contains(AmbiguityReason.unsupportedCurrency),
+      );
     });
   });
 
@@ -225,8 +276,11 @@ void main() {
         );
       });
       final dir = await Directory.systemTemp.createTemp('masroofi_ai_test');
-      final wav = File('${dir.path}/recording.wav')..writeAsBytesSync([1, 2, 3]);
-      final result = await service(client).analyzeAudio(wav.path, ctx(key: 'k'));
+      final wav = File('${dir.path}/recording.wav')
+        ..writeAsBytesSync([1, 2, 3]);
+      final result = await service(
+        client,
+      ).analyzeAudio(wav.path, ctx(key: 'k'));
       await dir.delete(recursive: true);
 
       final parts = (sent['contents'] as List).first['parts'] as List;
@@ -251,10 +305,9 @@ void main() {
         ),
         throwsA(isA<AiRateLimited>()),
       );
-      final result = await service(client).analyzeText(
-        'دفعت تكسي 20000',
-        ctx(key: 'k'),
-      );
+      final result = await service(
+        client,
+      ).analyzeText('دفعت تكسي 20000', ctx(key: 'k'));
       expect(result.source, AnalysisSource.local);
       expect(result.notice, isNotNull);
       expect(result.candidates.single.amountNewSypQirsh, 2000000);

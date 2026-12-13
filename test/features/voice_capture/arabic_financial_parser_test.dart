@@ -367,8 +367,8 @@ void main() {
       expect(c.canBeCommitted, isFalse);
     });
 
-    test('13. عملة أجنبية: دفعت عشرين ألف دولار -> غير مدعوم في حساب SYP', () {
-      const text = 'دفعت عشرين ألف دولار';
+    test('13. اليورو عملة غير مدعومة', () {
+      const text = 'دفعت عشرين ألف يورو';
       final result = parser.parse(text, testContext);
 
       expect(result.candidates.length, 1);

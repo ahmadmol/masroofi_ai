@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,8 +9,6 @@ import '../tokens/app_motion.dart';
 import '../tokens/app_shadows.dart';
 import '../tokens/finance_colors.dart';
 
-/// شريط تنقل عائم على شكل كبسولة (المدرسة) مع زر صوت مركزي بتدرج زمردي
-/// وحلقة ذهبية (إحسان). العنصر المحدد يحصل على كبسولة ناعمة خلف الأيقونة.
 class AppNavigationBar extends StatelessWidget {
   const AppNavigationBar({
     super.key,
@@ -29,8 +30,11 @@ class AppNavigationBar extends StatelessWidget {
     (Icons.home_outlined, Icons.home_rounded, 'الرئيسية'),
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'السجل'),
     (Icons.insights_outlined, Icons.insights_rounded, 'التقارير'),
-    (Icons.account_balance_wallet_outlined,
-        Icons.account_balance_wallet_rounded, 'أموالي'),
+    (
+      Icons.account_balance_wallet_outlined,
+      Icons.account_balance_wallet_rounded,
+      'أموالي',
+    ),
   ];
 
   @override
@@ -54,49 +58,142 @@ class AppNavigationBar extends StatelessWidget {
       );
     }
 
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-        child: SizedBox(
-          height: 78,
-          child: Stack(
-            clipBehavior: Clip.none,
+    final navigation = !kIsWeb && Platform.isAndroid
+        ? _ComposeNavigation(
+            selected: currentIndex,
+            onSelect: onTabSelected,
+            onVoice: onVoiceTap,
+            onType: onVoiceLongPress,
+          )
+        : Stack(
             alignment: Alignment.bottomCenter,
             children: [
               Container(
                 height: 66,
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkSurface : Colors.white,
-                  borderRadius: BorderRadius.circular(32),
+                  borderRadius: BorderRadius.circular(23),
                   border: Border.all(color: theme.colorScheme.outlineVariant),
-                  boxShadow: isDark ? AppShadows.darkCard : AppShadows.navigation,
+                  boxShadow: isDark ? null : AppShadows.navigation,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Row(
                   children: [
                     item(0),
                     item(1),
-                    const SizedBox(width: 76),
+                    const SizedBox(width: 64),
                     item(2),
                     item(3),
                   ],
                 ),
               ),
               Positioned(
-                top: 0,
+                top: 1,
                 child: VoiceOrbButton(
                   onTap: onVoiceTap,
                   onLongPress: onVoiceLongPress,
                 ),
               ),
             ],
-          ),
-        ),
+          );
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+        child: SizedBox(height: 76, child: navigation),
       ),
     );
   }
+}
+
+class _ComposeNavigation extends StatefulWidget {
+  const _ComposeNavigation({
+    required this.selected,
+    required this.onSelect,
+    required this.onVoice,
+    required this.onType,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelect;
+  final VoidCallback onVoice;
+  final VoidCallback? onType;
+
+  @override
+  State<_ComposeNavigation> createState() => _ComposeNavigationState();
+}
+
+class _ComposeNavigationState extends State<_ComposeNavigation> {
+  static const _viewType = 'masroofi/compose_navigation';
+  MethodChannel? _channel;
+  Map<String, Object>? _sent;
+
+  Map<String, Object> get _style => {
+    'selected': widget.selected,
+    'rtl': Directionality.of(context) == TextDirection.rtl,
+    'dark': Theme.of(context).brightness == Brightness.dark,
+    'reducedMotion': AppMotion.reduced(context),
+    'canType': widget.onType != null,
+  };
+
+  void _sync() {
+    final channel = _channel;
+    final style = _style;
+    if (channel == null || mapEquals(style, _sent)) return;
+    _sent = style;
+    channel.invokeMethod<void>('update', style);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_ComposeNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _created(int id) {
+    if (!mounted) return;
+    _channel = MethodChannel('$_viewType/$id')
+      ..setMethodCallHandler((call) async {
+        if (!mounted) return;
+        switch (call.method) {
+          case 'select':
+            final index = call.arguments;
+            if (index is int && index >= 0 && index < 4) {
+              HapticFeedback.selectionClick();
+              widget.onSelect(index);
+            }
+          case 'voice':
+            HapticFeedback.mediumImpact();
+            widget.onVoice();
+          case 'type':
+            HapticFeedback.heavyImpact();
+            widget.onType?.call();
+        }
+      });
+    _sent = null;
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _channel?.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AndroidView(
+    viewType: _viewType,
+    creationParams: _style,
+    creationParamsCodec: const StandardMessageCodec(),
+    onPlatformViewCreated: _created,
+  );
 }
 
 class _NavItem extends StatelessWidget {
@@ -134,14 +231,8 @@ class _NavItem extends StatelessWidget {
             AnimatedContainer(
               duration: duration,
               curve: AppMotion.curveEnter,
-              width: selected ? 50 : 40,
-              height: 30,
-              decoration: BoxDecoration(
-                color: selected
-                    ? active.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-              ),
+              width: 36,
+              height: 28,
               child: Icon(
                 selected ? selectedIcon : icon,
                 size: 22,
@@ -158,6 +249,17 @@ class _NavItem extends StatelessWidget {
               ),
               child: Text(label, maxLines: 1, overflow: TextOverflow.fade),
             ),
+            AnimatedOpacity(
+              duration: duration,
+              opacity: selected ? 1 : 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: active,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 4),
+              ),
+            ),
           ],
         ),
       ),
@@ -165,13 +267,12 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// الزر المركزي للإدخال الصوتي — كرة زمردية بحلقة ذهبية ونبض خفيف.
 class VoiceOrbButton extends StatefulWidget {
   const VoiceOrbButton({
     super.key,
     required this.onTap,
     this.onLongPress,
-    this.size = 64,
+    this.size = 61,
   });
 
   final VoidCallback onTap;
@@ -182,37 +283,11 @@ class VoiceOrbButton extends StatefulWidget {
   State<VoiceOrbButton> createState() => _VoiceOrbButtonState();
 }
 
-class _VoiceOrbButtonState extends State<VoiceOrbButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2400),
-  );
+class _VoiceOrbButtonState extends State<VoiceOrbButton> {
   bool _pressed = false;
-  bool _pulsed = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (AppMotion.reduced(context)) {
-      _pulse.stop();
-    } else if (!_pulse.isAnimating && !_pulsed) {
-      _pulsed = true;
-      // نبض لطيف بضع مرات للفت الانتباه ثم هدوء (لا حركة لا نهائية).
-      _pulse.repeat(count: 4);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final f = context.finance;
-    final size = widget.size;
     return Semantics(
       button: true,
       label: 'تسجيل صوتي',
@@ -232,50 +307,28 @@ class _VoiceOrbButtonState extends State<VoiceOrbButton>
                 widget.onLongPress!();
               },
         child: AnimatedScale(
-          scale: _pressed ? 0.92 : 1,
-          duration: AppMotion.fast,
-          child: SizedBox(
-            width: size + 16,
-            height: size + 16,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (context, _) {
-                    final t = _pulse.value;
-                    return Container(
-                      width: size + 16 * t,
-                      height: size + 16 * t,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: f.gold.withValues(alpha: 0.5 * (1 - t)),
-                          width: 1.5,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                Container(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: f.brandGradient,
-                    border: Border.all(
-                      color: AppColors.goldLight.withValues(alpha: 0.9),
-                      width: 2,
-                    ),
-                    boxShadow: AppShadows.glow(AppColors.brand, alpha: 0.5),
-                  ),
-                  child: const Icon(
-                    Icons.mic_rounded,
-                    color: Colors.white,
-                    size: 30,
-                  ),
-                ),
-              ],
+          scale: _pressed && !AppMotion.reduced(context) ? 0.94 : 1,
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.curveEnter,
+          child: Container(
+            width: widget.size,
+            height: widget.size,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Theme.of(context).scaffoldBackgroundColor,
+              border: Border.all(color: AppColors.mint.withValues(alpha: 0.36)),
+            ),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.mint,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.mic_none_rounded,
+                color: AppColors.onMint,
+                size: 26,
+              ),
             ),
           ),
         ),

@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_colors.dart';
-import '../tokens/app_shadows.dart';
-import '../tokens/finance_colors.dart';
+import '../tokens/app_motion.dart';
 
 enum _AppButtonVariant { filled, tonal, outlined, text, danger }
 
@@ -67,7 +66,7 @@ class AppButton extends StatelessWidget {
     this.isFullWidth = false,
     this.height = 52.0,
     this.backgroundColor,
-    this.foregroundColor = Colors.white,
+    this.foregroundColor,
   }) : _variant = _AppButtonVariant.danger;
 
   final VoidCallback? onPressed;
@@ -84,6 +83,13 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isEnabled = onPressed != null && !isLoading;
+    final foreground =
+        foregroundColor ??
+        switch (_variant) {
+          _AppButtonVariant.filled => AppColors.onMint,
+          _AppButtonVariant.danger => theme.colorScheme.onError,
+          _ => null,
+        };
 
     final childWidget = isLoading
         ? SizedBox(
@@ -92,11 +98,7 @@ class AppButton extends StatelessWidget {
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
               valueColor: AlwaysStoppedAnimation<Color>(
-                foregroundColor ??
-                    (_variant == _AppButtonVariant.filled ||
-                            _variant == _AppButtonVariant.danger
-                        ? Colors.white
-                        : theme.colorScheme.primary),
+                foreground ?? theme.colorScheme.primary,
               ),
             ),
           )
@@ -114,7 +116,7 @@ class AppButton extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: foregroundColor,
+                    color: foreground,
                   ),
                 ),
               ),
@@ -126,7 +128,7 @@ class AppButton extends StatelessWidget {
     Widget button;
     switch (_variant) {
       case _AppButtonVariant.filled when backgroundColor == null:
-        button = _GradientFilledButton(
+        button = _MintFilledButton(
           onPressed: isEnabled ? onPressed : null,
           height: height,
           isFullWidth: isFullWidth,
@@ -192,7 +194,7 @@ class AppButton extends StatelessWidget {
           onPressed: isEnabled ? onPressed : null,
           style: FilledButton.styleFrom(
             backgroundColor: backgroundColor ?? theme.colorScheme.error,
-            foregroundColor: foregroundColor ?? Colors.white,
+            foregroundColor: foreground,
             minimumSize: Size(isFullWidth ? double.infinity : 64, height),
             shape: shape,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),
@@ -211,9 +213,8 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// زر رئيسي بتدرج زمردي ثلاثي وتوهج خفيف (نمط المدرسة بألوان إحسان).
-class _GradientFilledButton extends StatelessWidget {
-  const _GradientFilledButton({
+class _MintFilledButton extends StatelessWidget {
+  const _MintFilledButton({
     required this.onPressed,
     required this.height,
     required this.isFullWidth,
@@ -228,15 +229,14 @@ class _GradientFilledButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    const radius = AppRadius.br16;
+    const radius = AppRadius.br12;
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.45,
-      duration: const Duration(milliseconds: 180),
+      duration: AppMotion.of(context, AppMotion.fast),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: context.finance.brandGradient,
+        decoration: const BoxDecoration(
+          color: AppColors.mint,
           borderRadius: radius,
-          boxShadow: enabled ? AppShadows.glow(AppColors.brand) : null,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -253,9 +253,9 @@ class _GradientFilledButton extends StatelessWidget {
                 child: Center(
                   widthFactor: isFullWidth ? null : 1,
                   child: IconTheme.merge(
-                    data: const IconThemeData(color: Colors.white),
+                    data: const IconThemeData(color: AppColors.onMint),
                     child: DefaultTextStyle.merge(
-                      style: const TextStyle(color: Colors.white),
+                      style: const TextStyle(color: AppColors.onMint),
                       child: child,
                     ),
                   ),

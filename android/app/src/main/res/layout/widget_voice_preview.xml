@@ -8,27 +8,28 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:baselineAligned="false"
     android:background="@drawable/widget_voice_background"
     android:gravity="center_vertical"
     android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingLeft="14dp"
+    android:paddingStart="10dp"
     android:paddingTop="6dp"
-    android:paddingRight="10dp"
+    android:paddingEnd="8dp"
     android:paddingBottom="6dp">
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:gravity="center_vertical|right"
+        android:gravity="center_vertical|end"
         android:layoutDirection="ltr"
         android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical|right"
+            android:gravity="center_vertical|end"
             android:layoutDirection="ltr"
             android:orientation="horizontal">
 
@@ -38,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:gravity="right"
+                android:gravity="end"
                 android:maxLines="1"
                 android:text="@string/voice_widget_preview_today"
                 android:textColor="#FFFFFFFF"
@@ -48,7 +49,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
+                android:layout_marginStart="6dp"
                 android:maxLines="1"
                 android:text="@string/voice_widget_today"
                 android:textColor="#B3FFFFFF"
@@ -59,7 +60,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:gravity="center_vertical|right"
+            android:gravity="center_vertical|end"
             android:layoutDirection="ltr"
             android:orientation="horizontal">
 
@@ -69,17 +70,17 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:gravity="right"
+                android:gravity="end"
                 android:maxLines="1"
                 android:text="@string/voice_widget_preview_remaining"
-                android:textColor="#FFD4AF37"
+                android:textColor="#FFF9BD70"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
+                android:layout_marginStart="6dp"
                 android:maxLines="1"
                 android:text="@string/voice_widget_remaining"
                 android:textColor="#B3FFFFFF"
@@ -91,7 +92,7 @@
         android:id="@+id/widget_voice_button"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
+        android:layout_marginStart="8dp"
         android:contentDescription="@string/voice_widget_record"
         android:gravity="center_horizontal"
         android:orientation="vertical">
@@ -112,7 +113,7 @@
             android:maxLines="1"
             android:text="@string/voice_widget_record"
             android:textColor="#FFFFFFFF"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

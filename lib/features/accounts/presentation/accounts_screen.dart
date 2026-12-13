@@ -395,10 +395,7 @@ class _HeroStat extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     const onHero = AppColors.lightOnPrimary;
-    final style = AppTypography.moneyStat.copyWith(
-      color: onHero,
-      fontSize: 14,
-    );
+    final style = AppTypography.moneyStat.copyWith(color: onHero, fontSize: 14);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -709,10 +706,13 @@ class _AccountsTab extends ConsumerWidget {
     final balances = {
       for (final a in active) a.id: model.getAccountBalanceQirsh(a.id),
     };
-    final positiveTotal = balances.values
-        .whereType<int>()
-        .where((b) => b > 0)
-        .fold<int>(0, (s, b) => s + b);
+    final positiveTotals = <String, int>{};
+    for (final account in active) {
+      final balance = balances[account.id] ?? 0;
+      if (balance <= 0) continue;
+      positiveTotals[account.currencyCode] =
+          (positiveTotals[account.currencyCode] ?? 0) + balance;
+    }
 
     final children = <Widget>[
       AppSectionHeader(
@@ -729,7 +729,8 @@ class _AccountsTab extends ConsumerWidget {
           child: AppEmptyState(
             iconData: Icons.account_balance_wallet_outlined,
             title: 'لا توجد حسابات بعد',
-            description: 'أضف الكاش اللي معك أو محفظتك الإلكترونية لتتبع أموالك بدقة',
+            description:
+                'أضف الكاش اللي معك أو محفظتك الإلكترونية لتتبع أموالك بدقة',
             actionLabel: 'إضافة حساب',
             onActionPressed: () => AccountEditorSheet.show(context),
           ),
@@ -742,11 +743,12 @@ class _AccountsTab extends ConsumerWidget {
               account: active[i],
               balance: balances[active[i].id],
               movement: model.getAccountNetMovementQirsh(active[i].id),
-              share: positiveTotal > 0 && (balances[active[i].id] ?? 0) > 0
-                  ? balances[active[i].id]! / positiveTotal
+              share: (balances[active[i].id] ?? 0) > 0
+                  ? balances[active[i].id]! /
+                        positiveTotals[active[i].currencyCode]!
                   : null,
               masked: masked,
-              era: era,
+              era: active[i].currencyCode == 'USD' ? CurrencyEra.usd : era,
               onSetPrimary: active[i].isPrimary
                   ? null
                   : () => _setPrimary(context, ref, active[i]),

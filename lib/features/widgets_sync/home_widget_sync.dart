@@ -8,17 +8,13 @@ import '../../core/money/money_amount.dart';
 import '../../core/money/money_formatter.dart';
 import '../../core/platform/home_entry_bridge.dart';
 import '../../features/settings/presentation/settings_controller.dart';
-import '../../features/transactions/domain/financial_transaction.dart';
 
 /// مصروف اليوم المحلي (بالقروش).
 int todayExpenseQirsh(LedgerReadModel ledger, {DateTime? now}) {
   final n = now ?? DateTime.now();
   final start = DateTime(n.year, n.month, n.day);
-  return ledger.activeTransactions
-      .where((t) =>
-          t.type == TransactionType.expense &&
-          !t.occurredAtUtc.toLocal().isBefore(start))
-      .fold(0, (s, t) => s + t.amountNewSypQirsh);
+  final end = DateTime(n.year, n.month, n.day + 1);
+  return ledger.getExpensesInWindowQirsh(start.toUtc(), end.toUtc());
 }
 
 /// يزامن أداة الشاشة الرئيسية مع الدفتر وحالة تفعيل نقاط الدخول.
@@ -41,13 +37,15 @@ final homeWidgetSyncProvider = Provider<void>((ref) {
   String fmt(int? q) => q == null
       ? '—'
       : masked
-          ? '••••'
-          : MoneyFormatter.format(
-              amount: MoneyAmount.fromQirsh(q),
-              abbreviateCurrency: true,
-            );
-  unawaited(bridge.updateWidget(
-    todaySpent: fmt(todayExpenseQirsh(ledger)),
-    remaining: fmt(ledger.getTotalKnownBalanceQirsh()),
-  ));
+      ? '••••'
+      : MoneyFormatter.format(
+          amount: MoneyAmount.fromQirsh(q),
+          abbreviateCurrency: true,
+        );
+  unawaited(
+    bridge.updateWidget(
+      todaySpent: fmt(todayExpenseQirsh(ledger)),
+      remaining: fmt(ledger.getTotalKnownBalanceQirsh()),
+    ),
+  );
 });

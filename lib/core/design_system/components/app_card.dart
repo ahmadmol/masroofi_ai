@@ -4,7 +4,7 @@ import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/finance_colors.dart';
 
-/// بطاقة أساسية: سطح أبيض، حد 1px، ظل شبه خفي (لغة المدرسة)، زوايا 20 (إحسان).
+/// سطح مشترك بعناصر تفاعل اختيارية.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -13,11 +13,11 @@ class AppCard extends StatelessWidget {
     this.margin,
     this.onTap,
     this.onLongPress,
-    this.borderRadius = AppRadius.br20,
+    this.borderRadius = AppRadius.br16,
     this.backgroundColor,
     this.borderColor,
     this.gradient,
-    this.elevated = true,
+    this.elevated = false,
   });
 
   final Widget child;

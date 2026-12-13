@@ -1,5 +1,6 @@
 import '../../../core/ledger/ledger_projection.dart';
 import '../../../core/money/money_amount.dart';
+import '../../../core/money/currency_era.dart';
 import '../../categories/domain/category.dart';
 import 'financial_transaction.dart';
 
@@ -24,6 +25,7 @@ class TransactionRules {
     String? destinationId,
     String? categoryId,
     FinancialTransaction? original,
+    CurrencyEra enteredCurrencyEra = CurrencyEra.newEra,
   }) {
     if (amount <= 0 || amount > MoneyAmount.maxSafeQirsh) {
       throw TransactionValidationFailure(
@@ -40,6 +42,13 @@ class TransactionRules {
       );
     }
 
+    if (account.currencyCode != enteredCurrencyEra.currencyCode) {
+      throw TransactionValidationFailure(
+        TransactionField.account,
+        'اختر حساباً بعملة الحركة نفسها.',
+      );
+    }
+
     if (type == TransactionType.transfer) {
       final destination = ledger.accounts[destinationId];
       if (destinationId == accountId ||
@@ -48,6 +57,12 @@ class TransactionRules {
         throw TransactionValidationFailure(
           TransactionField.destination,
           'اختر حساب وجهة مختلفاً للتحويل.',
+        );
+      }
+      if (destination.currencyCode != account.currencyCode) {
+        throw TransactionValidationFailure(
+          TransactionField.destination,
+          'اختر حساب وجهة بالعملة نفسها.',
         );
       }
       if (categoryId != null) {

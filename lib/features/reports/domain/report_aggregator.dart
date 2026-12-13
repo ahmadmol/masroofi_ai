@@ -2,11 +2,12 @@ import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
 import '../../transactions/domain/financial_transaction.dart';
 
-/// فترات التقارير المدعومة (لا يوجد تقرير سنوي عمداً).
+/// فترات التقارير المدعومة.
 enum ReportPeriod {
   day('يومي'),
   week('أسبوعي'),
-  month('شهري');
+  month('شهري'),
+  year('سنوي');
 
   const ReportPeriod(this.label);
   final String label;
@@ -173,6 +174,8 @@ class ReportAggregator {
           DateTime(a.year, a.month),
           DateTime(a.year, a.month + 1),
         );
+      case ReportPeriod.year:
+        return ReportRange(DateTime(a.year), DateTime(a.year + 1));
     }
   }
 
@@ -187,6 +190,8 @@ class ReportAggregator {
       case ReportPeriod.month:
         // نثبت اليوم الأول لتجنب القفز من 31 إلى الشهر التالي.
         return DateTime(a.year, a.month + delta);
+      case ReportPeriod.year:
+        return DateTime(a.year + delta);
     }
   }
 
@@ -246,11 +251,14 @@ class ReportAggregator {
   /// مجموع المصاريف في نطاق (التحويلات مستثناة).
   static int expenseIn(
     Iterable<FinancialTransaction> transactions,
-    ReportRange range,
-  ) {
+    ReportRange range, {
+    String currencyCode = 'SYP',
+  }) {
     var sum = 0;
     for (final tx in transactions) {
-      if (tx.isDeleted || !tx.isExpense) continue;
+      if (tx.isDeleted || !tx.isExpense || tx.currencyCode != currencyCode) {
+        continue;
+      }
       if (range.contains(tx.occurredAtUtc.toLocal())) {
         sum += tx.amountNewSypQirsh;
       }
@@ -265,6 +273,7 @@ class ReportAggregator {
     required DateTime anchor,
     required DateTime now,
     int weekStartsOn = DateTime.saturday,
+    String currencyCode = 'SYP',
   }) {
     final range = rangeFor(period, anchor, weekStartsOn: weekStartsOn);
     final comparison = comparisonRange(
@@ -292,7 +301,7 @@ class ReportAggregator {
     final inRange = <FinancialTransaction>[];
 
     for (final tx in transactions) {
-      if (tx.isDeleted) continue;
+      if (tx.isDeleted || tx.currencyCode != currencyCode) continue;
       final local = tx.occurredAtUtc.toLocal();
       if (!range.contains(local)) continue;
       inRange.add(tx);
@@ -350,7 +359,11 @@ class ReportAggregator {
       transactionCount: count,
       transferCount: transfers,
       elapsedDays: period == ReportPeriod.day ? 1 : elapsedDays(range, now),
-      previousExpenseQirsh: expenseIn(transactions, comparison),
+      previousExpenseQirsh: expenseIn(
+        transactions,
+        comparison,
+        currencyCode: currencyCode,
+      ),
       days: [
         for (var i = 0; i < dayList.length; i++)
           DayBucket(
@@ -448,6 +461,7 @@ class ArabicDates {
         ReportPeriod.day => fullDay(r.start, now: now),
         ReportPeriod.week => weekRange(r, now: now),
         ReportPeriod.month => monthYear(r.start),
+        ReportPeriod.year => '${r.start.year}',
       };
 
   /// وصف نسبي مختصر: «اليوم»، «أمس»، «هذا الأسبوع»…
@@ -471,6 +485,10 @@ class ArabicDates {
         if (r.contains(DateTime(today.year, today.month - 1, 1))) {
           return 'الشهر الماضي';
         }
+        return null;
+      case ReportPeriod.year:
+        if (r.contains(today)) return 'هذه السنة';
+        if (r.start.year == today.year - 1) return 'السنة الماضية';
         return null;
     }
   }

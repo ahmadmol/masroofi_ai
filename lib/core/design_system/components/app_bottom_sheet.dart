@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tokens/app_motion.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
 
@@ -23,13 +24,16 @@ class AppBottomSheet extends StatelessWidget {
   }) {
     return showModalBottomSheet<T>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AppBottomSheet(
-        title: title,
-        subtitle: subtitle,
-        child: child,
+      sheetAnimationStyle: AnimationStyle(
+        duration: AppMotion.of(context, AppMotion.sheet),
+        reverseDuration: AppMotion.of(context, AppMotion.normal),
       ),
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) =>
+          AppBottomSheet(title: title, subtitle: subtitle, child: child),
     );
   }
 
@@ -81,15 +85,13 @@ class AppBottomSheet extends StatelessWidget {
                     ),
                     if (subtitle != null) ...[
                       const SizedBox(height: AppSpacing.s4),
-                      Text(
-                        subtitle!,
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      Text(subtitle!, style: theme.textTheme.bodySmall),
                     ],
                   ],
                 ),
               ),
               IconButton(
+                tooltip: 'إغلاق',
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close_rounded),
                 style: IconButton.styleFrom(

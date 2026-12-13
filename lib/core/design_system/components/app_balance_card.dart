@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../money/currency_era.dart';
 import '../../money/money_amount.dart';
+import '../../money/money_formatter.dart';
 import '../tokens/app_colors.dart';
+import '../tokens/app_motion.dart';
 import '../tokens/app_radius.dart';
-import '../tokens/app_shadows.dart';
 import '../tokens/app_spacing.dart';
 import '../tokens/app_typography.dart';
 import '../tokens/finance_colors.dart';
 import 'amount_text.dart';
-import 'app_primitives.dart';
 
 /// البطاقة البطلة: تدرج زمردي عميق + نقش هندسي + لمسات ذهبية (إحسان)،
 /// إحصاءات بأرقام ثقيلة مفصولة بخط شفاف (المدرسة).
@@ -56,13 +56,12 @@ class AppBalanceCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         gradient: f.heroGradient,
-        borderRadius: AppRadius.br28,
-        boxShadow: AppShadows.hero,
+        borderRadius: AppRadius.br24,
       ),
       child: ClipRRect(
-        borderRadius: AppRadius.br28,
+        borderRadius: AppRadius.br24,
         child: CustomPaint(
-          painter: const HeroPatternPainter(gold: AppColors.goldLight),
+          painter: const _BalanceRings(),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
             child: Column(
@@ -70,23 +69,15 @@ class AppBalanceCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: AppColors.goldLight,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         title ??
                             (balance == null
                                 ? 'صافي الأموال'
                                 : 'الرصيد المتاح'),
-                        style: AppTypography.eyebrow
-                            .copyWith(color: AppColors.goldLight),
+                        style: AppTypography.eyebrow.copyWith(
+                          color: onHeroMuted,
+                        ),
                       ),
                     ),
                     if (onToggleMask != null)
@@ -102,32 +93,30 @@ class AppBalanceCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.s6),
                 if (balance == null)
                   Text(
-                    'أضف حساباً لبدء التتبع',
+                    'الرصيد غير محدد',
                     style: theme.textTheme.titleLarge?.copyWith(color: onHero),
                   )
                 else
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.centerStart,
-                    child: _amount(
-                      balance,
-                      AppTypography.moneyHero.copyWith(color: onHero),
-                    ),
+                    child: _balanceAmount(context, balance),
                   ),
                 if (todayExpenseQirsh != null) ...[
                   const SizedBox(height: 2),
                   Text.rich(
                     TextSpan(
                       text: 'صرفت اليوم ',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: onHeroMuted),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: onHeroMuted,
+                      ),
                       children: [
                         WidgetSpan(
                           alignment: PlaceholderAlignment.middle,
                           child: _amount(
                             todayExpenseQirsh!,
                             theme.textTheme.labelLarge?.copyWith(
-                              color: AppColors.goldLight,
+                              color: const Color(0xFFFFAAAA),
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -138,11 +127,13 @@ class AppBalanceCard extends StatelessWidget {
                 ],
                 if (balance == null || hasUnknownBalanceAccounts) ...[
                   const SizedBox(height: AppSpacing.s4),
-                  Text(
-                    'بعض الأرصدة الافتتاحية غير محددة.',
-                    style:
-                        theme.textTheme.bodySmall?.copyWith(color: onHeroMuted),
-                  ),
+                  if (balance != null)
+                    Text(
+                      'بعض الأرصدة الافتتاحية غير محددة.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: onHeroMuted,
+                      ),
+                    ),
                   if (onAddAccountTap != null)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -161,15 +152,12 @@ class AppBalanceCard extends StatelessWidget {
                 if (income != null && expense != null) ...[
                   const SizedBox(height: AppSpacing.s16),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
+                    padding: const EdgeInsets.only(top: 12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: AppRadius.br16,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
+                      border: Border(
+                        top: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
                       ),
                     ),
                     child: IntrinsicHeight(
@@ -181,7 +169,7 @@ class AppBalanceCard extends StatelessWidget {
                               'دخل الشهر',
                               income,
                               Icons.south_west_rounded,
-                              const Color(0xFF8FE3B0),
+                              const Color(0xFF84E8C5),
                             ),
                           ),
                           VerticalDivider(
@@ -194,7 +182,7 @@ class AppBalanceCard extends StatelessWidget {
                               'مصروف الشهر',
                               expense,
                               Icons.north_east_rounded,
-                              const Color(0xFFFFB4A8),
+                              const Color(0xFFFFAAAA),
                             ),
                           ),
                         ],
@@ -206,6 +194,27 @@ class AppBalanceCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _balanceAmount(BuildContext context, int qirsh) {
+    final style = AppTypography.moneyHero.copyWith(color: Colors.white);
+    if (isMasked || AppMotion.reduced(context)) return _amount(qirsh, style);
+    if (qirsh.abs() > 1000000000000) return _amount(qirsh, style);
+    return Semantics(
+      label: MoneyFormatter.format(
+        amount: MoneyAmount.fromQirsh(qirsh),
+        era: preferredCurrencyEra,
+        spellOutCurrency: true,
+      ),
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<int>(
+        key: ValueKey(preferredCurrencyEra),
+        tween: IntTween(begin: qirsh, end: qirsh),
+        duration: AppMotion.normal,
+        curve: AppMotion.curveEnter,
+        builder: (context, value, _) => _amount(value, style),
       ),
     );
   }
@@ -245,10 +254,7 @@ class AppBalanceCard extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: _amount(
                   qirsh,
-                  AppTypography.moneyStat.copyWith(
-                    color: Colors.white,
-                    fontSize: 15,
-                  ),
+                  AppTypography.moneyStat.copyWith(color: accent, fontSize: 15),
                 ),
               ),
             ],
@@ -260,14 +266,31 @@ class AppBalanceCard extends StatelessWidget {
 
   Widget _amount(int qirsh, TextStyle? style, {bool showSign = false}) =>
       isMasked
-          ? Text('••••••', style: style, semanticsLabel: 'المبلغ مخفي')
-          : AmountText(
-              amount: MoneyAmount.fromQirsh(qirsh),
-              era: preferredCurrencyEra,
-              style: style,
-              showSign: showSign,
-              abbreviateCurrency: true,
-            );
+      ? Text('••••••', style: style, semanticsLabel: 'المبلغ مخفي')
+      : AmountText(
+          amount: MoneyAmount.fromQirsh(qirsh),
+          era: preferredCurrencyEra,
+          style: style,
+          showSign: showSign,
+          abbreviateCurrency: true,
+        );
+}
+
+class _BalanceRings extends CustomPainter {
+  const _BalanceRings();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(26, -18);
+    final paint = Paint()
+      ..color = const Color(0x2269C9AC)
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, 110, paint);
+    canvas.drawCircle(center, 144, paint);
+  }
+
+  @override
+  bool shouldRepaint(_BalanceRings oldDelegate) => false;
 }
 
 class _HeroIconButton extends StatelessWidget {
@@ -283,20 +306,14 @@ class _HeroIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 18, color: Colors.white),
-        ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      style: IconButton.styleFrom(
+        foregroundColor: const Color(0xFFCCF1E6),
+        side: const BorderSide(color: Color(0x44FFFFFF)),
+        minimumSize: const Size.square(44),
       ),
     );
   }

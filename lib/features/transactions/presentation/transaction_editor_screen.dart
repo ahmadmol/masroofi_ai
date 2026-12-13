@@ -16,6 +16,7 @@ import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
 import '../../accounts/domain/financial_account.dart';
+import '../../accounts/presentation/account_editor_sheet.dart';
 import '../../categories/domain/category.dart';
 import '../../categories/presentation/category_icons.dart';
 import '../../obligations/data/obligation_payments.dart';
@@ -62,7 +63,12 @@ class TransactionEditorScreen extends ConsumerStatefulWidget {
   }) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+      ),
       backgroundColor: Colors.transparent,
       enableDrag: paymentObligation == null,
       isDismissible: paymentObligation == null,
@@ -87,6 +93,7 @@ class TransactionEditorScreen extends ConsumerStatefulWidget {
 class _TransactionEditorScreenState
     extends ConsumerState<TransactionEditorScreen> {
   late TransactionType _selectedType;
+  late CurrencyEra _currency;
   late DateTime _selectedDate;
   late final DateTime _paymentOpenedAt;
   late final String _editorSessionId = const Uuid().v4();
@@ -109,6 +116,9 @@ class _TransactionEditorScreenState
   void initState() {
     super.initState();
     final tx = widget.initialTransaction;
+    _currency =
+        tx?.displayCurrency ??
+        CurrencyEra.forCurrency(widget.initialCurrencyEra.currencyCode);
     _selectedType = _isObligationPayment
         ? TransactionType.expense
         : tx?.type ?? widget.initialType;
@@ -195,7 +205,7 @@ class _TransactionEditorScreenState
       return;
     }
 
-    final parsedMoney = MoneyParser.tryParseNewSyp(amountText);
+    final parsedMoney = MoneyParser.tryParseForCurrency(amountText, _currency);
     if (parsedMoney == null || parsedMoney.isZero || parsedMoney.isNegative) {
       setState(() => _amountError = 'يرجى إدخال مبلغ موجب صالح');
       return;
@@ -209,6 +219,7 @@ class _TransactionEditorScreenState
         ledger: ledger,
         type: _selectedType,
         amount: parsedMoney.newSypQirsh,
+        enteredCurrencyEra: _currency,
         accountId: _selectedAccountId,
         destinationId: transfer ? _selectedToAccountId : null,
         categoryId: transfer ? null : _selectedCategoryId,
@@ -234,7 +245,9 @@ class _TransactionEditorScreenState
             );
       } else if (_isEditing) {
         final tx = widget.initialTransaction!;
-        final amountUnchanged = tx.amountNewSypQirsh == parsedMoney.newSypQirsh;
+        final amountUnchanged =
+            tx.amountNewSypQirsh == parsedMoney.newSypQirsh &&
+            tx.currencyCode == _currency.currencyCode;
         await repo.amendTransaction(
           transactionId: tx.id,
           revision: tx.revision,
@@ -256,7 +269,7 @@ class _TransactionEditorScreenState
               : amountText,
           enteredCurrencyEra: amountUnchanged
               ? tx.enteredCurrencyEra
-              : CurrencyEra.newEra,
+              : _currency,
           idempotencyKey:
               'form:amend:${tx.id}:rev:${tx.revision + 1}:$_editorSessionId',
         );
@@ -276,7 +289,7 @@ class _TransactionEditorScreenState
               : _noteController.text.trim(),
           occurredAtUtc: _selectedDate.toUtc(),
           spokenOrEnteredAmount: amountText,
-          enteredCurrencyEra: CurrencyEra.newEra,
+          enteredCurrencyEra: _currency,
           idempotencyKey: 'form:record:$_editorSessionId',
         );
       }
@@ -430,23 +443,36 @@ class _TransactionEditorScreenState
             onRetry: () => ref.invalidate(ledgerReadModelProvider),
           ),
           data: (model) {
-            final activeAccounts = model.activeAccounts;
+            final activeAccounts = model.activeAccounts
+                .where((a) => a.currencyCode == _currency.currencyCode)
+                .toList();
             final primaryAcc = model.primaryAccount;
+            if (model.accounts[_selectedAccountId]?.currencyCode !=
+                _currency.currencyCode) {
+              _selectedAccountId = null;
+            }
             final previousSource =
                 model.accounts[widget.initialTransaction?.accountId];
             final previousDestination =
                 model.accounts[widget.initialTransaction?.toAccountId];
             final sources = [
               ...activeAccounts,
-              if (previousSource?.archived == true) previousSource!,
+              if (previousSource?.archived == true &&
+                  previousSource?.currencyCode == _currency.currencyCode)
+                previousSource!,
             ];
 
             _selectedAccountId ??=
-                (primaryAcc?.archived == false ? primaryAcc?.id : null) ??
+                (primaryAcc?.archived == false &&
+                        primaryAcc?.currencyCode == _currency.currencyCode
+                    ? primaryAcc?.id
+                    : null) ??
                 (activeAccounts.isNotEmpty ? activeAccounts.first.id : null);
             final destinations = [
               ...activeAccounts,
-              if (previousDestination?.archived == true) previousDestination!,
+              if (previousDestination?.archived == true &&
+                  previousDestination?.currencyCode == _currency.currencyCode)
+                previousDestination!,
             ].where((account) => account.id != _selectedAccountId).toList();
             final retainsArchivedAccount =
                 model.accounts[_selectedAccountId]?.archived == true ||
@@ -472,7 +498,10 @@ class _TransactionEditorScreenState
             }
 
             final txt = _amountController.text.trim();
-            final previewAmount = MoneyParser.tryParseNewSyp(txt);
+            final previewAmount = MoneyParser.tryParseForCurrency(
+              txt,
+              _currency,
+            );
             final isTransfer = _selectedType == TransactionType.transfer;
 
             return SingleChildScrollView(
@@ -558,6 +587,31 @@ class _TransactionEditorScreenState
                     const SizedBox(height: AppSpacing.s12),
                   ],
 
+                  if (!_isObligationPayment) ...[
+                    SegmentedButton<CurrencyEra>(
+                      segments: const [
+                        ButtonSegment(
+                          value: CurrencyEra.newEra,
+                          label: Text('ليرة سورية جديدة'),
+                        ),
+                        ButtonSegment(
+                          value: CurrencyEra.usd,
+                          label: Text('دولار'),
+                        ),
+                      ],
+                      selected: {_currency},
+                      onSelectionChanged: _isSaving
+                          ? null
+                          : (values) => setState(() {
+                              if (_currency == values.single) return;
+                              _currency = values.single;
+                              _selectedAccountId = null;
+                              _selectedToAccountId = null;
+                            }),
+                    ),
+                    const SizedBox(height: AppSpacing.s12),
+                  ],
+
                   // المبلغ الكبير بلون نوع الحركة.
                   AppCard(
                     padding: const EdgeInsets.fromLTRB(
@@ -571,7 +625,6 @@ class _TransactionEditorScreenState
                       children: [
                         TextField(
                           controller: _amountController,
-                          autofocus: !_isEditing,
                           textAlign: TextAlign.center,
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
@@ -580,7 +633,9 @@ class _TransactionEditorScreenState
                             color: typeColor,
                           ),
                           decoration: InputDecoration(
-                            labelText: 'المبلغ بالليرة الجديدة',
+                            labelText: _currency == CurrencyEra.usd
+                                ? 'المبلغ بالدولار الأمريكي'
+                                : 'المبلغ بالليرة الجديدة',
                             floatingLabelBehavior: FloatingLabelBehavior.always,
                             floatingLabelAlignment:
                                 FloatingLabelAlignment.center,
@@ -591,7 +646,7 @@ class _TransactionEditorScreenState
                             hintStyle: AppTypography.moneyHero.copyWith(
                               color: f.textFaint,
                             ),
-                            suffixText: 'ل.س',
+                            suffixText: _currency.abbreviation,
                             suffixStyle: theme.textTheme.titleMedium?.copyWith(
                               color: typeColor,
                             ),
@@ -612,15 +667,6 @@ class _TransactionEditorScreenState
                             setState(() => _amountError = null);
                           },
                         ),
-                        if (previewAmount != null)
-                          Text(
-                            'يعادل ${MoneyFormatter.format(amount: previewAmount, era: CurrencyEra.oldEra, spellOutCurrency: true)}',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: f.textMuted,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
                       ],
                     ),
                   ),
@@ -630,6 +676,15 @@ class _TransactionEditorScreenState
                     theme,
                     isTransfer ? 'من حساب (المصدر)' : 'الحساب',
                   ),
+                  if (sources.isEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () => AccountEditorSheet.show(
+                        context,
+                        presetCurrency: _currency,
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('أضف حساباً بهذه العملة'),
+                    ),
                   _accountChips(
                     accounts: sources,
                     selectedId: _selectedAccountId,

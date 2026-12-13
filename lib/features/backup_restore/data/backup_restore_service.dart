@@ -435,12 +435,15 @@ class BackupRestoreService {
     // 1. قسم الحركات المالية
     buffer.writeln('--- سجل العمليات المالية ---');
     buffer.writeln(
-      'المعرف,التاريخ,النوع,المبلغ (ليرة جديدة),المبلغ (ليرة قديمة),التصنيف,الحساب,الوصف,المصدر',
+      'المعرف,التاريخ,النوع,المبلغ (ليرة جديدة),المبلغ (ليرة قديمة),المبلغ (دولار),التصنيف,الحساب,الوصف,المصدر',
     );
 
     for (final tx in ledger.transactions.values) {
-      final newSyp = formatQirshAsNewSyp(tx.amountNewSypQirsh);
-      final oldSyp = tx.amountNewSypQirsh.toString();
+      final isUsd = tx.currencyCode == 'USD';
+      final amount = formatQirshAsNewSyp(tx.amountNewSypQirsh);
+      final newSyp = isUsd ? '' : amount;
+      final oldSyp = isUsd ? '' : tx.amountNewSypQirsh.toString();
+      final usd = isUsd ? amount : '';
       final typeLabel = escapeCsvField(tx.type.displayName);
       final category = escapeCsvField(
         ledger.categories[tx.categoryId]?.name ?? tx.categoryId ?? 'عام',
@@ -455,7 +458,7 @@ class BackupRestoreService {
       final source = escapeCsvField(tx.source.name);
 
       buffer.writeln(
-        '${tx.id},$date,$typeLabel,$newSyp,$oldSyp,$category,$account,$desc,$source',
+        '${tx.id},$date,$typeLabel,$newSyp,$oldSyp,$usd,$category,$account,$desc,$source',
       );
     }
 

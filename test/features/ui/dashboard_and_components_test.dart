@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -192,6 +193,26 @@ void main() {
         tester.element(find.byType(AppNavigationBar)),
       ).read(appRouterProvider);
 
+      const fingerprint = MethodChannel('masroofi/fingerprint');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var attempts = 0;
+      messenger.setMockMethodCallHandler(fingerprint, (call) async {
+        expect(call.method, 'authenticate');
+        return ++attempts == 1 ? 'cancelled' : 'verified';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(fingerprint, null));
+      final settings = ProviderScope.containerOf(
+        tester.element(find.byType(AppNavigationBar)),
+      ).read(settingsControllerProvider.notifier);
+      await settings.updateMaskAmountsOnDashboard(true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('إظهار المبالغ').first);
+      await tester.pumpAndSettle();
+      expect(repository._settings.maskAmountsOnDashboard, isTrue);
+      await tester.tap(find.byTooltip('إظهار المبالغ').first);
+      await tester.pumpAndSettle();
+      expect(repository._settings.maskAmountsOnDashboard, isFalse);
+
       // Dashboard shortcut and old deep links share the same branch.
       final all = find.text('السجل الكامل');
       await tester.scrollUntilVisible(all.hitTestable(), 180);
@@ -219,6 +240,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('history-add')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TransactionEditorScreen), findsOneWidget);
+      expect(find.byType(AppNavigationBar), findsNothing);
+      await tester.tap(find.byTooltip('إغلاق'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppNavigationBar), findsOneWidget);
 
       // 3. الانتقال إلى تبويب التقارير
       await tester.tap(find.text('التقارير'));

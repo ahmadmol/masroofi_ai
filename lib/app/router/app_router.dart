@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../app_shell.dart';
+import '../../core/design_system/tokens/app_motion.dart';
 import '../../features/accounts/presentation/accounts_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -9,7 +10,6 @@ import '../../features/reports/presentation/reports_screen.dart';
 import '../../features/settings/presentation/settings_controller.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transactions_screen.dart';
-
 
 import '../../features/debts/presentation/debt_details_screen.dart';
 import 'route_names.dart';
@@ -81,7 +81,35 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
 
       // شاشات الفروع الأربعة مع شريط التنقل السفلي الدائم
-      StatefulShellRoute.indexedStack(
+      StatefulShellRoute(
+        navigatorContainerBuilder: (context, shell, navigators) => Stack(
+          fit: StackFit.expand,
+          children: [
+            for (final (index, navigator) in navigators.indexed)
+              Offstage(
+                offstage: index != shell.currentIndex,
+                child: TickerMode(
+                  enabled: index == shell.currentIndex,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(
+                      begin: 1,
+                      end: index == shell.currentIndex ? 1 : 0,
+                    ),
+                    duration: index == shell.currentIndex
+                        ? AppMotion.of(context, AppMotion.normal)
+                        : Duration.zero,
+                    curve: AppMotion.curveEnter,
+                    builder: (context, value, child) =>
+                        Opacity(opacity: value, child: child),
+                    child: ExcludeFocus(
+                      excluding: index != shell.currentIndex,
+                      child: navigator,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [

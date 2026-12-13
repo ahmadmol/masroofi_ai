@@ -15,6 +15,7 @@ class NotificationsSheet extends ConsumerWidget {
   static Future<void> show(BuildContext context) {
     return showModalBottomSheet(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const NotificationsSheet(),
@@ -68,7 +69,10 @@ class NotificationsSheet extends ConsumerWidget {
                 const Spacer(),
                 if (notifications.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.primaryContainer,
                       borderRadius: AppRadius.br12,
@@ -97,7 +101,8 @@ class NotificationsSheet extends ConsumerWidget {
                 child: Center(
                   child: AppEmptyState(
                     title: 'لا توجد تنبيهات حالياً',
-                    description: 'دفترك المالي وميزانياتك والتزاماتك في حالة متوازنة ومستقرة.',
+                    description:
+                        'دفترك المالي وميزانياتك والتزاماتك في حالة متوازنة ومستقرة.',
                     iconData: Icons.check_circle_outline_rounded,
                   ),
                 ),
@@ -107,7 +112,8 @@ class NotificationsSheet extends ConsumerWidget {
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: notifications.length,
-                  separatorBuilder: (ctx, idx) => const SizedBox(height: AppSpacing.s8),
+                  separatorBuilder: (ctx, idx) =>
+                      const SizedBox(height: AppSpacing.s8),
                   itemBuilder: (context, index) {
                     final item = notifications[index];
                     return _buildNotificationCard(context, item);
@@ -128,9 +134,9 @@ class NotificationsSheet extends ConsumerWidget {
       NotificationType.budgetAlert => (f.warning, f.warningSoft),
       NotificationType.debtDueAlert => (f.expense, f.expenseSoft),
       NotificationType.dailyReminder => (
-          theme.colorScheme.primary,
-          f.surfaceMint,
-        ),
+        theme.colorScheme.primary,
+        f.surfaceMint,
+      ),
       NotificationType.systemNotice => (f.transfer, f.transferSoft),
       NotificationType.transactionLogged => (f.gold, f.goldSoft),
     };

@@ -11,6 +11,7 @@ abstract class AccountsRepository {
   Future<void> createAccount({
     required String name,
     AccountType type = AccountType.cash,
+    String currencyCode = 'SYP',
     int? openingBalanceQirsh,
     bool isPrimary = false,
     String? idempotencyKey,
@@ -49,10 +50,14 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   Future<void> createAccount({
     required String name,
     AccountType type = AccountType.cash,
+    String currencyCode = 'SYP',
     int? openingBalanceQirsh,
     bool isPrimary = false,
     String? idempotencyKey,
   }) async {
+    if (currencyCode != 'SYP' && currencyCode != 'USD') {
+      throw ArgumentError.value(currencyCode, 'currencyCode');
+    }
     final accountId = 'acc_${_uuid.v4()}';
     final key = idempotencyKey ?? 'req:acc_create:$accountId';
     await eventStore.append(
@@ -62,7 +67,7 @@ class EventSourcedAccountsRepository implements AccountsRepository {
         'accountId': accountId,
         'name': name.trim(),
         'type': type.code,
-        'currencyCode': 'SYP',
+        'currencyCode': currencyCode,
         'openingBalanceQirsh': openingBalanceQirsh,
         'isPrimary': isPrimary,
       },
@@ -77,7 +82,8 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   }) async {
     await eventStore.append(
       eventType: LedgerEventTypes.accountRenamed,
-      idempotencyKey: idempotencyKey ?? 'req:acc_rename:$accountId:${_uuid.v4()}',
+      idempotencyKey:
+          idempotencyKey ?? 'req:acc_rename:$accountId:${_uuid.v4()}',
       payload: {'accountId': accountId, 'newName': newName.trim()},
     );
   }
@@ -90,7 +96,8 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   }) async {
     await eventStore.append(
       eventType: LedgerEventTypes.accountOpeningBalanceSet,
-      idempotencyKey: idempotencyKey ?? 'req:acc_opening:$accountId:${_uuid.v4()}',
+      idempotencyKey:
+          idempotencyKey ?? 'req:acc_opening:$accountId:${_uuid.v4()}',
       payload: {
         'accountId': accountId,
         'openingBalanceQirsh': openingBalanceQirsh,
@@ -99,10 +106,14 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   }
 
   @override
-  Future<void> archiveAccount(String accountId, {String? idempotencyKey}) async {
+  Future<void> archiveAccount(
+    String accountId, {
+    String? idempotencyKey,
+  }) async {
     await eventStore.append(
       eventType: LedgerEventTypes.accountArchived,
-      idempotencyKey: idempotencyKey ?? 'req:acc_archive:$accountId:${_uuid.v4()}',
+      idempotencyKey:
+          idempotencyKey ?? 'req:acc_archive:$accountId:${_uuid.v4()}',
       validate: (events) {
         final ledger = LedgerProjection.project(events);
         final account = ledger.accounts[accountId];
@@ -117,10 +128,14 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   }
 
   @override
-  Future<void> restoreAccount(String accountId, {String? idempotencyKey}) async {
+  Future<void> restoreAccount(
+    String accountId, {
+    String? idempotencyKey,
+  }) async {
     await eventStore.append(
       eventType: LedgerEventTypes.accountRestored,
-      idempotencyKey: idempotencyKey ?? 'req:acc_restore:$accountId:${_uuid.v4()}',
+      idempotencyKey:
+          idempotencyKey ?? 'req:acc_restore:$accountId:${_uuid.v4()}',
       validate: (events) {
         if (LedgerProjection.project(events).accounts[accountId]?.archived !=
             true) {
@@ -132,10 +147,14 @@ class EventSourcedAccountsRepository implements AccountsRepository {
   }
 
   @override
-  Future<void> setDefaultAccount(String accountId, {String? idempotencyKey}) async {
+  Future<void> setDefaultAccount(
+    String accountId, {
+    String? idempotencyKey,
+  }) async {
     await eventStore.append(
       eventType: LedgerEventTypes.defaultAccountChanged,
-      idempotencyKey: idempotencyKey ?? 'req:acc_default:$accountId:${_uuid.v4()}',
+      idempotencyKey:
+          idempotencyKey ?? 'req:acc_default:$accountId:${_uuid.v4()}',
       validate: (events) {
         if (LedgerProjection.project(events).accounts[accountId]?.archived !=
             false) {

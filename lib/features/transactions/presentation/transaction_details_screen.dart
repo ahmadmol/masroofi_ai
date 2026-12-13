@@ -11,7 +11,6 @@ import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/design_system/tokens/app_typography.dart';
 import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
-import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../categories/presentation/category_icons.dart';
 import '../data/event_sourced_transactions_repository.dart';
@@ -29,6 +28,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
   static void show(BuildContext context, String transactionId) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => TransactionDetailsScreen(transactionId: transactionId),
@@ -253,7 +253,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              '$sign ${MoneyFormatter.format(amount: tx.amount)}',
+                              '$sign ${MoneyFormatter.format(amount: tx.amount, era: tx.displayCurrency)}',
                               textDirection: TextDirection.rtl,
                               style: AppTypography.moneyHero.copyWith(
                                 color: typeColor,
@@ -262,7 +262,7 @@ class TransactionDetailsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: AppSpacing.s4),
                           Text(
-                            'المعادل: ${MoneyFormatter.format(amount: tx.amount, era: CurrencyEra.oldEra)}',
+                            tx.displayCurrency.fullName,
                             textDirection: TextDirection.rtl,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: f.textMuted,

@@ -17,14 +17,22 @@ import 'transaction_editor_screen.dart';
 
 /// شاشة تفاصيل يوم محدد (Day Details)
 class DayDetailsScreen extends ConsumerWidget {
-  const DayDetailsScreen({super.key, required this.date});
+  const DayDetailsScreen({super.key, required this.date, this.currencyCode});
 
   final DateTime date;
+  final String? currencyCode;
 
   /// تُفتح فوق الغلاف (بدون شريط التنقل العائم) لتبقى أزرارها ظاهرة.
-  static void show(BuildContext context, DateTime date) {
+  static void show(
+    BuildContext context,
+    DateTime date, {
+    String? currencyCode,
+  }) {
     Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(builder: (ctx) => DayDetailsScreen(date: date)),
+      MaterialPageRoute<void>(
+        builder: (ctx) =>
+            DayDetailsScreen(date: date, currencyCode: currencyCode),
+      ),
     );
   }
 
@@ -34,8 +42,10 @@ class DayDetailsScreen extends ConsumerWidget {
     final f = context.finance;
     final ledgerAsync = ref.watch(ledgerReadModelProvider);
     final settings = ref.watch(settingsControllerProvider).asData?.value;
-    final display = ReportDisplay(
-      era: settings?.preferredCurrencyEra == CurrencyEra.oldEra
+    ReportDisplay display(String currency) => ReportDisplay(
+      era: currency == 'USD'
+          ? CurrencyEra.usd
+          : settings?.preferredCurrencyEra == CurrencyEra.oldEra
           ? CurrencyEra.oldEra
           : CurrencyEra.newEra,
       masked: settings?.maskAmountsOnDashboard ?? false,
@@ -63,8 +73,11 @@ class DayDetailsScreen extends ConsumerWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () =>
-            TransactionEditorScreen.show(context, initialDate: date),
+        onPressed: () => TransactionEditorScreen.show(
+          context,
+          initialDate: date,
+          initialCurrencyEra: CurrencyEra.forCurrency(currencyCode ?? 'SYP'),
+        ),
         icon: const Icon(Icons.add_rounded),
         label: const Text('إضافة حركة لهذا اليوم'),
       ),
@@ -75,13 +88,18 @@ class DayDetailsScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(ledgerReadModelProvider),
         ),
         data: (model) {
-          final report = ReportAggregator.aggregate(
+          PeriodReport dayReport(String currency) => ReportAggregator.aggregate(
+            currencyCode: currency,
             transactions: model.transactions.values,
             period: ReportPeriod.day,
             anchor: day,
             now: now,
           );
-          final txs = report.transactions;
+          final mainCurrency = currencyCode ?? 'SYP';
+          final report = dayReport(mainCurrency);
+          final dollars = currencyCode == null ? dayReport('USD') : null;
+          final txs = [...report.transactions, ...?dollars?.transactions]
+            ..sort((a, b) => b.occurredAtUtc.compareTo(a.occurredAtUtc));
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(
@@ -92,8 +110,15 @@ class DayDetailsScreen extends ConsumerWidget {
             ),
             children: [
               FadeSlideIn(
-                child: _DaySummaryCard(report: report, display: display),
+                child: _DaySummaryCard(
+                  report: report,
+                  display: display(mainCurrency),
+                ),
               ),
+              if (dollars != null && !dollars.isEmpty) ...[
+                const SizedBox(height: AppSpacing.s12),
+                _DaySummaryCard(report: dollars, display: display('USD')),
+              ],
               const SizedBox(height: AppSpacing.s20),
               AppSectionHeader(
                 title: 'حركات اليوم',
@@ -123,7 +148,7 @@ class DayDetailsScreen extends ConsumerWidget {
                       child: ReportTransactionTile(
                         transaction: txs[i],
                         model: model,
-                        display: display,
+                        display: display(txs[i].currencyCode),
                         onTap: () =>
                             TransactionDetailsScreen.show(context, txs[i].id),
                       ),

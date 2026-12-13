@@ -57,6 +57,7 @@ class MoneyFormatter {
         break;
       case CurrencyEra.newEra:
       case CurrencyEra.unknown:
+      case CurrencyEra.usd:
         final whole = absAmount.newSypWhole;
         final qirsh = absAmount.newSypQirshPart;
         final wholeStr = _westernFormat.format(whole);
@@ -66,7 +67,9 @@ class MoneyFormatter {
         } else {
           numberPart = wholeStr;
         }
-        currencyLabel = CurrencyEra.newEra.displayName;
+        currencyLabel = era == CurrencyEra.usd
+            ? era.displayName
+            : CurrencyEra.newEra.displayName;
         break;
     }
 
@@ -87,9 +90,9 @@ class MoneyFormatter {
     if (includeCurrency) {
       final displayEra = era == CurrencyEra.unknown ? CurrencyEra.newEra : era;
       if (abbreviateCurrency) {
-        currencyLabel = displayEra == CurrencyEra.oldEra
-            ? displayEra.abbreviation
-            : 'ل.س';
+        currencyLabel = displayEra == CurrencyEra.newEra
+            ? 'ل.س'
+            : displayEra.abbreviation;
       }
       if (spellOutCurrency) currencyLabel = displayEra.fullName;
       return '$signedNumber $currencyLabel';
@@ -102,6 +105,7 @@ class MoneyFormatter {
     required MoneyAmount amount,
     CurrencyEra era = CurrencyEra.newEra,
   }) {
+    if (era == CurrencyEra.usd) return format(amount: amount, era: era);
     final value = era == CurrencyEra.oldEra
         ? amount.oldSypValue
         : amount.newSypWhole;

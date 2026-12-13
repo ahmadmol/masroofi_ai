@@ -23,9 +23,10 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 
   /// تُفتح فوق شريط التنقل العائم (المستكشف الجذري).
   static void show(BuildContext context) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(builder: (ctx) => const CategoriesScreen()),
-    );
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(MaterialPageRoute<void>(builder: (ctx) => const CategoriesScreen()));
   }
 
   @override
@@ -51,6 +52,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
   Future<void> _openEditor(CategoryKind kind, {Category? category}) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _CategoryEditorSheet(kind: kind, category: category),
@@ -232,25 +234,19 @@ class _CategoryGrid extends StatelessWidget {
                 crossAxisSpacing: AppSpacing.s10,
                 childAspectRatio: 0.92,
               ),
-              delegate: SliverChildBuilderDelegate(
-                (context, i) {
-                  if (i == categories.length) {
-                    return FadeSlideIn(
-                      index: i,
-                      child: _AddTile(onTap: onAdd),
-                    );
-                  }
-                  final cat = categories[i];
+              delegate: SliverChildBuilderDelegate((context, i) {
+                if (i == categories.length) {
                   return FadeSlideIn(
                     index: i,
-                    child: _CategoryTile(
-                      category: cat,
-                      onTap: () => onEdit(cat),
-                    ),
+                    child: _AddTile(onTap: onAdd),
                   );
-                },
-                childCount: categories.length + 1,
-              ),
+                }
+                final cat = categories[i];
+                return FadeSlideIn(
+                  index: i,
+                  child: _CategoryTile(category: cat, onTap: () => onEdit(cat)),
+                );
+              }, childCount: categories.length + 1),
             ),
           ),
       ],
@@ -577,9 +573,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
               Text(
                 'الأرشفة بتخفي التصنيف من الإدخال وبتضل حركاته محفوظة.',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: f.textFaint,
-                ),
+                style: theme.textTheme.labelSmall?.copyWith(color: f.textFaint),
               ),
             ],
           ],

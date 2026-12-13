@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../core/design_system/components/app_navigation_bar.dart';
 import '../core/platform/home_entry_bridge.dart';
 import '../features/voice_capture/presentation/voice_capture_sheet.dart';
-import '../features/voice_capture/presentation/voice_drafts.dart';
 import '../features/widgets_sync/home_widget_sync.dart';
 
 /// الهيكل الرئيسي: الفروع الأربعة + شريط التنقل العائم + زر الصوت.
@@ -53,22 +52,23 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(voiceDraftsProvider);
     ref.watch(homeWidgetSyncProvider);
     final shell = widget.navigationShell;
+    final showNavigation = ModalRoute.isCurrentOf(context) ?? true;
     return Scaffold(
-      extendBody: true,
       body: shell,
-      bottomNavigationBar: AppNavigationBar(
-        currentIndex: shell.currentIndex,
-        onTabSelected: (index) => shell.goBranch(
-          index,
-          initialLocation: index == shell.currentIndex,
-        ),
-        onVoiceTap: () => showVoiceCaptureSheet(context),
-        onVoiceLongPress: () =>
-            showVoiceCaptureSheet(context, startWithText: true),
-      ),
+      bottomNavigationBar: showNavigation
+          ? AppNavigationBar(
+              currentIndex: shell.currentIndex,
+              onTabSelected: (index) => shell.goBranch(
+                index,
+                initialLocation: index == shell.currentIndex,
+              ),
+              onVoiceTap: () => showVoiceCaptureSheet(context),
+              onVoiceLongPress: () =>
+                  showVoiceCaptureSheet(context, startWithText: true),
+            )
+          : null,
     );
   }
 }

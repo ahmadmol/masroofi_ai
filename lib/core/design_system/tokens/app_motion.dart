@@ -7,8 +7,10 @@ class AppMotion {
   static const Duration fast = Duration(milliseconds: 160);
   static const Duration normal = Duration(milliseconds: 240);
   static const Duration slow = Duration(milliseconds: 360);
-  static const Duration entrance = Duration(milliseconds: 360);
-  static const Duration stagger = Duration(milliseconds: 45);
+  static const Duration entrance = Duration(milliseconds: 270);
+  static const Duration stagger = Duration(milliseconds: 28);
+  static const Duration sheet = Duration(milliseconds: 320);
+  static const Duration chart = Duration(milliseconds: 600);
 
   static const Curve curveDefault = Curves.easeInOutCubic;
   static const Curve curveEnter = Curves.easeOutCubic;

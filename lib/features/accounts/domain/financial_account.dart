@@ -24,7 +24,7 @@ enum AccountType {
 /// كيان الحساب المالي (FinancialAccount) — immutable
 ///
 /// قاعدة صارمة: [openingBalanceQirsh] اختياري؛ `null` يعني غير محدد (لا نختلق صفراً مزيفاً).
-/// العملة في هذا الإصدار دائماً الليرة السورية [currencyCode = 'SYP'].
+/// العملة ثابتة لكل حساب بعد إنشائه.
 class FinancialAccount {
   const FinancialAccount({
     required this.id,
@@ -42,7 +42,7 @@ class FinancialAccount {
   final AccountType type;
   final String currencyCode;
 
-  /// الرصيد الافتتاحي بالقروش الجديدة؛ null تعني غير محدد.
+  /// الرصيد الافتتاحي بالوحدة الصغرى لعملة الحساب؛ null تعني غير محدد.
   final int? openingBalanceQirsh;
   final DateTime createdAtUtc;
   final bool archived;
@@ -76,15 +76,15 @@ class FinancialAccount {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'type': type.code,
-        'currencyCode': currencyCode,
-        'openingBalanceQirsh': openingBalanceQirsh,
-        'createdAtUtc': createdAtUtc.toUtc().toIso8601String(),
-        'archived': archived,
-        'isPrimary': isPrimary,
-      };
+    'id': id,
+    'name': name,
+    'type': type.code,
+    'currencyCode': currencyCode,
+    'openingBalanceQirsh': openingBalanceQirsh,
+    'createdAtUtc': createdAtUtc.toUtc().toIso8601String(),
+    'archived': archived,
+    'isPrimary': isPrimary,
+  };
 
   factory FinancialAccount.fromJson(Map<String, dynamic> json) {
     return FinancialAccount(

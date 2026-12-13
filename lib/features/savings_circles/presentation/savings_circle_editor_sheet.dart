@@ -24,6 +24,7 @@ class SavingsCircleEditorSheet extends ConsumerStatefulWidget {
   static Future<void> show(BuildContext context, {SavingsCircle? initial}) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => SavingsCircleEditorSheet(initial: initial),
@@ -76,7 +77,8 @@ class _SavingsCircleEditorSheetState
     super.dispose();
   }
 
-  int? get _shareQirsh => MoneyParser.tryParseNewSyp(_share.text.trim())?.newSypQirsh;
+  int? get _shareQirsh =>
+      MoneyParser.tryParseNewSyp(_share.text.trim())?.newSypQirsh;
 
   Future<void> _save() async {
     if (_saving) return;

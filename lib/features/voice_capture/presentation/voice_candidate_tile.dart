@@ -8,6 +8,7 @@ import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../../../core/money/money_parser.dart';
 import '../../accounts/domain/financial_account.dart';
+import '../../accounts/presentation/account_editor_sheet.dart';
 import '../../categories/domain/category.dart';
 import '../../categories/presentation/category_icons.dart';
 import '../../transactions/domain/financial_transaction.dart';
@@ -82,9 +83,21 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
     final f = context.finance;
     final type = c.transactionType ?? TransactionType.expense;
     final (Color tone, Color soft, IconData icon) = switch (type) {
-      TransactionType.expense => (f.expense, f.expenseSoft, Icons.north_east_rounded),
-      TransactionType.income => (f.income, f.incomeSoft, Icons.south_west_rounded),
-      TransactionType.transfer => (f.transfer, f.transferSoft, Icons.swap_horiz_rounded),
+      TransactionType.expense => (
+        f.expense,
+        f.expenseSoft,
+        Icons.north_east_rounded,
+      ),
+      TransactionType.income => (
+        f.income,
+        f.incomeSoft,
+        Icons.south_west_rounded,
+      ),
+      TransactionType.transfer => (
+        f.transfer,
+        f.transferSoft,
+        Icons.swap_horiz_rounded,
+      ),
     };
 
     if (!_supported) return _unsupported(context);
@@ -92,10 +105,12 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
     final category = widget.categories
         .where((x) => x.id == c.categoryId)
         .firstOrNull;
-    final account =
-        widget.accounts.where((a) => a.id == c.accountId).firstOrNull;
-    final toAccount =
-        widget.accounts.where((a) => a.id == c.toAccountId).firstOrNull;
+    final account = widget.accounts
+        .where((a) => a.id == c.accountId)
+        .firstOrNull;
+    final toAccount = widget.accounts
+        .where((a) => a.id == c.toAccountId)
+        .firstOrNull;
     final ready = c.canBeCommitted;
 
     return Container(
@@ -103,7 +118,9 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
         color: theme.colorScheme.surface,
         borderRadius: AppRadius.br20,
         border: Border.all(
-          color: ready ? theme.colorScheme.outlineVariant : f.warning.withValues(alpha: 0.6),
+          color: ready
+              ? theme.colorScheme.outlineVariant
+              : f.warning.withValues(alpha: 0.6),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -117,8 +134,9 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
               Expanded(
                 child: TextField(
                   controller: _amount,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: tone,
                     fontWeight: FontWeight.w700,
@@ -131,14 +149,19 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
                     focusedBorder: InputBorder.none,
                     contentPadding: EdgeInsets.zero,
                     hintText: 'المبلغ',
-                    suffixText: 'ل.س',
-                    suffixStyle: theme.textTheme.labelMedium
-                        ?.copyWith(color: f.textMuted),
+                    suffixText: c.enteredCurrencyEra == CurrencyEra.usd
+                        ? 'دولار'
+                        : 'ل.س',
+                    suffixStyle: theme.textTheme.labelMedium?.copyWith(
+                      color: f.textMuted,
+                    ),
                   ),
                   onChanged: (v) {
-                    final parsed = MoneyParser.tryParseNewSyp(v);
-                    final edited =
-                        c.copyWith(enteredCurrencyEra: CurrencyEra.newEra);
+                    final era = CurrencyEra.forCurrency(
+                      c.enteredCurrencyEra.currencyCode,
+                    );
+                    final parsed = MoneyParser.tryParseForCurrency(v, era);
+                    final edited = c.copyWith(enteredCurrencyEra: era);
                     widget.onChanged(
                       parsed == null || parsed.newSypQirsh <= 0
                           ? _clearAmount(edited)
@@ -210,7 +233,9 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
               if (type == TransactionType.transfer)
                 _chip(
                   context,
-                  label: toAccount == null ? 'إلى حساب…' : 'إلى ${toAccount.name}',
+                  label: toAccount == null
+                      ? 'إلى حساب…'
+                      : 'إلى ${toAccount.name}',
                   icon: Icons.arrow_back_rounded,
                   color: toAccount == null ? f.warning : f.transfer,
                   onTap: () => _pickAccount(context, to: true),
@@ -229,7 +254,8 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
     );
   }
 
-  ExtractionCandidate _clearAmount(ExtractionCandidate x) => ExtractionCandidate(
+  ExtractionCandidate _clearAmount(ExtractionCandidate x) =>
+      ExtractionCandidate(
         candidateId: x.candidateId,
         captureId: x.captureId,
         rawFragment: x.rawFragment,
@@ -254,8 +280,8 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
     final reason = c.ambiguities.contains(AmbiguityReason.debtUnsupported)
         ? 'هذه عملية دين/سلفة — سجّلها من «أموالي ← الديون».'
         : c.ambiguities.contains(AmbiguityReason.unsupportedCurrency)
-            ? 'عملة أجنبية — التطبيق يتتبع الليرة السورية فقط.'
-            : 'عبارة غير مالية.';
+        ? 'اختر الليرة السورية الجديدة أو الدولار الأمريكي.'
+        : 'عبارة غير مالية.';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -310,9 +336,9 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: color,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: color),
                 ),
               ),
               const SizedBox(width: 2),
@@ -336,57 +362,66 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
   }
 
   Future<void> _pickType(BuildContext context) async {
-    final picked = await _sheet<TransactionType>(
-      context,
-      'نوع العملية',
-      [
-        for (final t in TransactionType.values)
-          (t, t.displayName, switch (t) {
+    final picked = await _sheet<TransactionType>(context, 'نوع العملية', [
+      for (final t in TransactionType.values)
+        (
+          t,
+          t.displayName,
+          switch (t) {
             TransactionType.expense => Icons.north_east_rounded,
             TransactionType.income => Icons.south_west_rounded,
             TransactionType.transfer => Icons.swap_horiz_rounded,
-          }),
-      ],
-    );
+          },
+        ),
+    ]);
     if (picked == null || picked == c.transactionType) return;
-    widget.onChanged(c.copyWith(
-      transactionType: picked,
-      intent: switch (picked) {
-        TransactionType.expense => TransactionIntent.expense,
-        TransactionType.income => TransactionIntent.income,
-        TransactionType.transfer => TransactionIntent.transfer,
-      },
-      clearCategory: true,
-      clearDestination: picked != TransactionType.transfer,
-    ));
+    widget.onChanged(
+      c.copyWith(
+        transactionType: picked,
+        intent: switch (picked) {
+          TransactionType.expense => TransactionIntent.expense,
+          TransactionType.income => TransactionIntent.income,
+          TransactionType.transfer => TransactionIntent.transfer,
+        },
+        clearCategory: true,
+        clearDestination: picked != TransactionType.transfer,
+      ),
+    );
   }
 
   Future<void> _pickCategory(BuildContext context, TransactionType type) async {
-    final kind =
-        type == TransactionType.income ? CategoryKind.income : CategoryKind.expense;
+    final kind = type == TransactionType.income
+        ? CategoryKind.income
+        : CategoryKind.expense;
     final options = widget.categories.where((x) => x.kind == kind).toList()
       ..sort((a, b) => a.order.compareTo(b.order));
-    final picked = await _sheet<String>(
-      context,
-      'التصنيف',
-      [for (final x in options) (x.id, x.name, CategoryIcons.getIcon(x.iconKey))],
-    );
+    final picked = await _sheet<String>(context, 'التصنيف', [
+      for (final x in options) (x.id, x.name, CategoryIcons.getIcon(x.iconKey)),
+    ]);
     if (picked != null) widget.onChanged(c.copyWith(categoryId: picked));
   }
 
   Future<void> _pickAccount(BuildContext context, {required bool to}) async {
-    final picked = await _sheet<String>(
-      context,
-      to ? 'إلى الحساب' : 'الحساب',
-      [
-        for (final a in widget.accounts)
-          (a.id, a.name, switch (a.type) {
+    final currency = CurrencyEra.forCurrency(c.enteredCurrencyEra.currencyCode);
+    final accounts = widget.accounts
+        .where((a) => a.currencyCode == currency.currencyCode)
+        .toList();
+    if (accounts.isEmpty) {
+      await AccountEditorSheet.show(context, presetCurrency: currency);
+      return;
+    }
+    final picked = await _sheet<String>(context, to ? 'إلى الحساب' : 'الحساب', [
+      for (final a in accounts)
+        (
+          a.id,
+          a.name,
+          switch (a.type) {
             AccountType.cash => Icons.payments_outlined,
             AccountType.wallet => Icons.phone_android_rounded,
             AccountType.other => Icons.account_balance_outlined,
-          }),
-      ],
-    );
+          },
+        ),
+    ]);
     if (picked == null) return;
     widget.onChanged(
       to ? c.copyWith(toAccountId: picked) : c.copyWith(accountId: picked),
@@ -403,8 +438,13 @@ class _VoiceCandidateTileState extends State<VoiceCandidateTile> {
       lastDate: now,
     );
     if (picked == null) return;
-    final at = DateTime(picked.year, picked.month, picked.day, current.hour,
-        current.minute);
+    final at = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      current.hour,
+      current.minute,
+    );
     widget.onChanged(c.copyWith(occurredAtUtc: at.toUtc()));
   }
 

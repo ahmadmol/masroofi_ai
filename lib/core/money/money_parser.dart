@@ -47,7 +47,13 @@ class MoneyParser {
 
   /// الإدخال الرقمي في الواجهات المالية يستخدم الليرة الجديدة حصراً.
   static MoneyAmount? tryParseNewSyp(String input) =>
-      explicitEra(input) == CurrencyEra.oldEra ? null : tryParse(input);
+      tryParseForCurrency(input, CurrencyEra.newEra);
+
+  static MoneyAmount? tryParseForCurrency(String input, CurrencyEra currency) {
+    final explicit = explicitEra(input);
+    if (explicit != null && explicit != currency) return null;
+    return tryParse(input, era: currency);
+  }
 
   /// محاولة تحليل النص وتحويله إلى [MoneyAmount]
   ///

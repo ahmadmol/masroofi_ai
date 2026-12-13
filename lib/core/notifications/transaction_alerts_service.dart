@@ -15,7 +15,11 @@ import 'notification_item.dart';
 
 /// غلاف رقيق حول إشعارات النظام — قابل للاستبدال في الاختبارات.
 abstract interface class SystemNotifier {
-  Future<void> show({required int id, required String title, required String body});
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+  });
 }
 
 class LocalSystemNotifier implements SystemNotifier {
@@ -29,6 +33,7 @@ class LocalSystemNotifier implements SystemNotifier {
     importance: Importance.defaultImportance,
     priority: Priority.defaultPriority,
     category: AndroidNotificationCategory.status,
+    visibility: NotificationVisibility.private,
     styleInformation: BigTextStyleInformation(''),
   );
 
@@ -36,11 +41,13 @@ class LocalSystemNotifier implements SystemNotifier {
     try {
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android: AndroidInitializationSettings('ic_voice_mic'),
         ),
       );
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await android?.requestNotificationsPermission();
       return true;
     } catch (_) {
@@ -75,8 +82,8 @@ final systemNotifierProvider = Provider<SystemNotifier>(
 /// إشعارات الحركات المسجلة في هذه الجلسة (تظهر في مركز الإشعارات).
 final transactionAlertsProvider =
     NotifierProvider<TransactionAlerts, List<NotificationItem>>(
-  TransactionAlerts.new,
-);
+      TransactionAlerts.new,
+    );
 
 /// يراقب الدفتر: كل حركة جديدة ← إشعار نظام + بند في مركز الإشعارات.
 class TransactionAlerts extends Notifier<List<NotificationItem>> {
@@ -84,14 +91,10 @@ class TransactionAlerts extends Notifier<List<NotificationItem>> {
 
   @override
   List<NotificationItem> build() {
-    ref.listen<AsyncValue<LedgerReadModel>>(
-      ledgerReadModelProvider,
-      (_, next) {
-        final ledger = next.asData?.value;
-        if (ledger != null) _onLedger(ledger);
-      },
-      fireImmediately: true,
-    );
+    ref.listen<AsyncValue<LedgerReadModel>>(ledgerReadModelProvider, (_, next) {
+      final ledger = next.asData?.value;
+      if (ledger != null) _onLedger(ledger);
+    }, fireImmediately: true);
     return const [];
   }
 
@@ -109,17 +112,21 @@ class TransactionAlerts extends Notifier<List<NotificationItem>> {
       return;
     }
     final recentCutoff = DateTime.now().toUtc().subtract(
-          const Duration(minutes: 5),
-        );
+      const Duration(minutes: 5),
+    );
     for (final id in fresh) {
       final tx = ledger.transactions[id];
-      if (tx == null || tx.isDeleted || tx.createdAtUtc.isBefore(recentCutoff)) {
+      if (tx == null ||
+          tx.isDeleted ||
+          tx.createdAtUtc.isBefore(recentCutoff)) {
         continue;
       }
       final item = describe(tx, ledger, settings);
       state = [item, ...state].take(30).toList();
       unawaited(
-        ref.read(systemNotifierProvider).show(
+        ref
+            .read(systemNotifierProvider)
+            .show(
               id: id.hashCode & 0x7fffffff,
               title: item.title,
               body: item.body,
@@ -139,12 +146,15 @@ class TransactionAlerts extends Notifier<List<NotificationItem>> {
         ? '•••'
         : MoneyFormatter.format(
             amount: MoneyAmount.fromQirsh(q),
+            era: tx.displayCurrency,
             abbreviateCurrency: true,
           );
     final cat = tx.categoryId == null ? null : ledger.categories[tx.categoryId];
     final account = ledger.accounts[tx.accountId];
     final balance = ledger.getAccountBalanceQirsh(tx.accountId);
-    final what = (tx.note?.trim().isNotEmpty ?? false) ? tx.note!.trim() : cat?.name;
+    final what = (tx.note?.trim().isNotEmpty ?? false)
+        ? tx.note!.trim()
+        : cat?.name;
     final title = switch (tx.type) {
       TransactionType.expense => 'مصروف ${money(tx.amountNewSypQirsh)}',
       TransactionType.income => 'دخل ${money(tx.amountNewSypQirsh)}',

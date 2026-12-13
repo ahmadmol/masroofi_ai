@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,13 +9,13 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/route_names.dart';
 import '../../../core/design_system/components/app_buttons.dart';
 import '../../../core/design_system/components/app_primitives.dart';
-import '../../../core/design_system/components/glass_surface.dart';
 import '../../../core/design_system/tokens/app_colors.dart';
 import '../../../core/design_system/tokens/app_motion.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_shadows.dart';
 import '../../../core/design_system/tokens/finance_colors.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
+import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
 import '../../../core/money/money_formatter.dart';
 import '../data/voice_analysis_service.dart';
@@ -39,15 +38,17 @@ Future<void> showVoiceCaptureSheet(
       barrierDismissible: false,
       barrierLabel: 'إغلاق',
       barrierColor: Colors.transparent,
-      transitionDuration: AppMotion.of(context, AppMotion.normal),
+      transitionDuration: AppMotion.of(context, AppMotion.sheet),
       pageBuilder: (ctx, _, _) => _VoiceOverlay(startWithText: startWithText),
       transitionBuilder: (ctx, anim, _, child) {
-        final curved = CurvedAnimation(parent: anim, curve: AppMotion.curveEnter);
+        final curved = anim.drive(CurveTween(curve: AppMotion.curveEnter));
         return FadeTransition(
           opacity: curved,
           child: SlideTransition(
-            position: Tween(begin: const Offset(0, 0.08), end: Offset.zero)
-                .animate(curved),
+            position: Tween(
+              begin: const Offset(0, 0.08),
+              end: Offset.zero,
+            ).animate(curved),
             child: child,
           ),
         );
@@ -89,6 +90,7 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
   }
 
   Future<void> _close() async {
+    if (ref.read(voiceSessionProvider).phase == VoicePhase.saving) return;
     await ref.read(voiceSessionProvider.notifier).cancel();
     if (mounted) Navigator.of(context).pop();
   }
@@ -104,12 +106,14 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
         });
       } else if (next == VoicePhase.review) {
         HapticFeedback.lightImpact();
+      } else if (next == VoicePhase.error) {
+        HapticFeedback.heavyImpact();
       }
     });
 
     final media = MediaQuery.of(context);
-    final expanded = state.phase == VoicePhase.review ||
-        state.phase == VoicePhase.saving;
+    final expanded =
+        state.phase == VoicePhase.review || state.phase == VoicePhase.saving;
 
     return PopScope(
       canPop: false,
@@ -118,16 +122,10 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
       },
       child: Stack(
         children: [
-          // خلفية ضبابية معتمة تغطي التطبيق
           Positioned.fill(
             child: GestureDetector(
               onTap: state.phase == VoicePhase.listening ? null : _close,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                child: ColoredBox(
-                  color: Colors.black.withValues(alpha: 0.35),
-                ),
-              ),
+              child: ColoredBox(color: Theme.of(context).colorScheme.scrim),
             ),
           ),
           Align(
@@ -149,19 +147,21 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
                     maxHeight: media.size.height * (expanded ? 0.86 : 0.8),
                   ),
                   child: Material(
-                    type: MaterialType.transparency,
-                    child: GlassSurface(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.br28,
-                      blurSigma: 24,
-                      tint: AppColors.brand.withValues(alpha: 0.04),
-                      child: expanded
-                          ? _phaseView(context, state)
-                          : SingleChildScrollView(
-                              child: _typing && state.phase == VoicePhase.idle
-                                  ? _typingView(context)
-                                  : _phaseView(context, state),
-                            ),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
                     ),
+                    clipBehavior: Clip.antiAlias,
+                    child: expanded
+                        ? _phaseView(context, state)
+                        : SingleChildScrollView(
+                            child: _typing && state.phase == VoicePhase.idle
+                                ? _typingView(context)
+                                : _phaseView(context, state),
+                          ),
                   ),
                 ),
               ),
@@ -178,19 +178,13 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
       padding: const EdgeInsets.fromLTRB(18, 14, 8, 4),
       child: Row(
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: const BoxDecoration(
-              color: AppColors.gold,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
           Expanded(
-            child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            )),
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
           ?badge,
           IconButton(
@@ -205,7 +199,8 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
 
   Widget _phaseView(BuildContext context, VoiceSessionState s) {
     return switch (s.phase) {
-      VoicePhase.idle || VoicePhase.preparing => _listening(context, s, preparing: true),
+      VoicePhase.idle ||
+      VoicePhase.preparing => _listening(context, s, preparing: true),
       VoicePhase.listening => _listening(context, s),
       VoicePhase.processing => _processing(context, s),
       VoicePhase.review || VoicePhase.saving => _review(context, s),
@@ -216,8 +211,11 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
 
   // ───────────────────────────── الاستماع ─────────────────────────────
 
-  Widget _listening(BuildContext context, VoiceSessionState s,
-      {bool preparing = false}) {
+  Widget _listening(
+    BuildContext context,
+    VoiceSessionState s, {
+    bool preparing = false,
+  }) {
     final theme = Theme.of(context);
     final f = context.finance;
     final secs = s.elapsed.inSeconds;
@@ -242,7 +240,12 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
         const SizedBox(height: 14),
         SizedBox(
           height: 36,
-          child: _Waveform(levels: s.levels, color: theme.colorScheme.primary),
+          child: _Waveform(
+            levels: AppMotion.reduced(context) || preparing
+                ? const []
+                : s.levels,
+            color: theme.colorScheme.primary,
+          ),
         ),
         const SizedBox(height: 6),
         Text(
@@ -255,7 +258,7 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: AnimatedSwitcher(
-            duration: AppMotion.fast,
+            duration: AppMotion.of(context, AppMotion.fast),
             child: Text(
               s.liveText.isNotEmpty
                   ? s.liveText
@@ -349,11 +352,16 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
     final ledger = ref.watch(ledgerReadModelProvider).asData?.value;
     final accounts = ledger?.activeAccounts ?? const [];
     final categories =
-        ledger?.categories.values.where((c) => !c.archived).toList() ?? const [];
+        ledger?.categories.values.where((c) => !c.archived).toList() ??
+        const [];
     final controller = ref.read(voiceSessionProvider.notifier);
-    final total = s.included
-        .where((c) => c.amountNewSypQirsh != null)
-        .fold<int>(0, (sum, c) => sum + c.amountNewSypQirsh!);
+    final totals = <String, int>{};
+    for (final candidate in s.included) {
+      final amount = candidate.amountNewSypQirsh;
+      if (amount == null || candidate.transactionType == null) continue;
+      final currency = candidate.enteredCurrencyEra.currencyCode;
+      totals[currency] = (totals[currency] ?? 0) + amount;
+    }
     final n = s.included.length;
 
     return Column(
@@ -433,14 +441,22 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
                   child: Row(
                     children: [
                       Text('المجموع', style: theme.textTheme.labelLarge),
-                      const Spacer(),
-                      Text(
-                        MoneyFormatter.format(
-                          amount: MoneyAmount.fromQirsh(total),
-                          abbreviateCurrency: true,
-                        ),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          totals.entries
+                              .map(
+                                (entry) => MoneyFormatter.format(
+                                  amount: MoneyAmount.fromQirsh(entry.value),
+                                  era: CurrencyEra.forCurrency(entry.key),
+                                  abbreviateCurrency: true,
+                                ),
+                              )
+                              .join(' · '),
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -452,7 +468,9 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
                   child: Text(
                     'أكمل الحقول المعلّمة باللون البرتقالي قبل الحفظ',
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.labelSmall?.copyWith(color: f.warning),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: f.warning,
+                    ),
                   ),
                 ),
               Row(
@@ -497,7 +515,8 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
             tween: Tween(begin: 0.4, end: 1),
             duration: AppMotion.of(context, AppMotion.slow),
             curve: Curves.elasticOut,
-            builder: (context, v, child) => Transform.scale(scale: v, child: child),
+            builder: (context, v, child) =>
+                Transform.scale(scale: v, child: child),
             child: Container(
               width: 72,
               height: 72,
@@ -506,7 +525,11 @@ class _VoiceOverlayState extends ConsumerState<_VoiceOverlay> {
                 shape: BoxShape.circle,
                 boxShadow: AppShadows.glow(AppColors.brand),
               ),
-              child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
+              child: const Icon(
+                Icons.check_rounded,
+                color: Colors.white,
+                size: 40,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -693,43 +716,49 @@ class _Orb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final f = context.finance;
-    final l = active ? level.clamp(0.0, 1.0) : 0.0;
+    final reduced = AppMotion.reduced(context);
+    final l = active && !reduced && level.isFinite
+        ? level.clamp(0.0, 1.0)
+        : 0.0;
     return SizedBox(
       width: 150,
       height: 150,
       child: Stack(
         alignment: Alignment.center,
         children: [
-          for (var i = 2; i >= 0; i--)
+          for (var i = 1; i >= 0; i--)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              width: 92 + (i + 1) * 14 * (0.35 + l),
-              height: 92 + (i + 1) * 14 * (0.35 + l),
+              duration: AppMotion.of(
+                context,
+                const Duration(milliseconds: 120),
+              ),
+              width: 112 + i * 18 + 18 * l,
+              height: 112 + i * 18 + 18 * l,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.brand.withValues(alpha: 0.07 - i * 0.015),
-                border: i == 0
-                    ? Border.all(color: f.gold.withValues(alpha: 0.4))
-                    : null,
+                border: Border.all(
+                  color: AppColors.mint.withValues(alpha: 0.28 - i * 0.15),
+                ),
               ),
             ),
           Container(
-            width: 84,
-            height: 84,
-            decoration: BoxDecoration(
+            width: 96,
+            height: 96,
+            decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              gradient: f.brandGradient,
-              border: Border.all(color: AppColors.goldLight, width: 2),
-              boxShadow: AppShadows.glow(AppColors.brand, alpha: 0.45),
+              color: AppColors.mint,
             ),
-            child: active
-                ? const Icon(Icons.mic_rounded, color: Colors.white, size: 40)
+            child: active || reduced
+                ? Icon(
+                    active ? Icons.mic_none_rounded : Icons.hourglass_top,
+                    color: AppColors.onMint,
+                    size: 38,
+                  )
                 : const Padding(
-                    padding: EdgeInsets.all(28),
+                    padding: EdgeInsets.all(32),
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: Colors.white,
+                      color: AppColors.onMint,
                     ),
                   ),
           ),
@@ -750,7 +779,17 @@ class _ThinkingOrbState extends State<_ThinkingOrb>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context) || !TickerMode.valuesOf(context).enabled) {
+      _c.reset();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -807,7 +846,8 @@ class _ArcPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ArcPainter old) => old.t != t;
+  bool shouldRepaint(covariant _ArcPainter old) =>
+      old.t != t || old.gold != gold || old.brand != brand;
 }
 
 class _Waveform extends StatelessWidget {
@@ -816,29 +856,45 @@ class _Waveform extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: const Size(200, 36),
+      painter: _WaveformPainter(levels, color),
+    ),
+  );
+}
+
+class _WaveformPainter extends CustomPainter {
+  const _WaveformPainter(this.levels, this.color);
+  final List<double> levels;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
     const bars = 32;
-    final data = List<double>.generate(bars, (i) {
-      final idx = levels.length - bars + i;
-      return idx >= 0 ? levels[idx] : 0.0;
-    });
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (final v in data)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-            width: 3.5,
-            height: 4 + 30 * math.pow(v.clamp(0.0, 1.0), 1.6).toDouble(),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.35 + 0.65 * v),
-              borderRadius: AppRadius.brPill,
-            ),
-          ),
-      ],
-    );
+    final step = size.width / bars;
+    final paint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.min(3, step * 0.55);
+    for (var bar = 0; bar < bars; bar++) {
+      final index = levels.length - bars + bar;
+      final level = index >= 0 && levels[index].isFinite
+          ? levels[index].clamp(0.0, 1.0)
+          : 0.0;
+      final halfHeight = 1 + (size.height / 2 - 3) * math.pow(level, 1.6);
+      final x = (bar + 0.5) * step;
+      paint.color = color.withValues(alpha: 0.35 + 0.65 * level);
+      canvas.drawLine(
+        Offset(x, size.height / 2 - halfHeight),
+        Offset(x, size.height / 2 + halfHeight),
+        paint,
+      );
+    }
   }
+
+  @override
+  bool shouldRepaint(_WaveformPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.levels != levels;
 }
 
 class _StopButton extends StatelessWidget {
@@ -861,21 +917,17 @@ class _StopButton extends StatelessWidget {
             : null,
         child: AnimatedOpacity(
           opacity: enabled ? 1 : 0.4,
-          duration: AppMotion.fast,
+          duration: AppMotion.of(context, AppMotion.fast),
           child: Container(
             width: 72,
             height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: f.expense,
-              boxShadow: AppShadows.glow(f.expense, alpha: 0.4),
-            ),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: f.expense),
             child: Center(
               child: Container(
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onError,
                   borderRadius: BorderRadius.circular(6),
                 ),
               ),

@@ -181,8 +181,11 @@ class VoiceAnalysisService {
         .map((c) => '- ${c.id}: ${c.name}')
         .join('\n');
     final accounts = ctx.accounts
-        .map((a) => '- ${a.id}: ${a.name} (${a.type.displayName})'
-            '${a.id == ctx.defaultAccountId ? ' [افتراضي]' : ''}')
+        .map(
+          (a) =>
+              '- ${a.id}: ${a.name} (${a.type.displayName} · ${a.currencyCode})'
+              '${a.id == ctx.defaultAccountId ? ' [افتراضي]' : ''}',
+        )
         .join('\n');
     final d = ctx.nowLocal;
     final today =
@@ -197,17 +200,17 @@ class VoiceAnalysisService {
 1. افصل كل عملية مالية مستقلة في عنصر خاص (مثال: «دفعت تكسي 15 ألف وأكلت شاورما بعشرة» = عنصران).
 2. type:
    - expense: دفعت، صرفت، اشتريت، أكلت، عبيت، حاسبت، دفعت فاتورة، أعطيت...
-   - income: قبضت، استلمت راتب، إجاني، ربحت، حولولي، أخدت مكافأة...
+   - income: قبضت، استلمت راتب، إجاني، ربحت، حولولي، أخدت أو أخذت مبلغاً، أخدت مكافأة...
    - transfer: نقلت/حولت مصاري بين حساباتي (من الكاش للمحفظة مثلاً).
    - debt: استدنت، دينت فلان، سلفة، قرض، رجعلي فلان دين (لا تحسبها مصروفاً).
 3. amount: الرقم كما قاله المستخدم بالأرقام دون أي تحويل للعملة.
    أمثلة: «ميتين ألف»=200000، «ألف وخمسمية»=1500، «ربع مليون»=250000، «نص مليون»=500000، «مليون ونص»=1500000، «خمس تلاف»=5000، «عشرة»=10، «مية وخمسين»=150، «تلت تلاف»=3000.
-4. era (حقبة الليرة السورية — العملة واحدة):
+4. era (حقبة الليرة السورية عند ذكرها):
    - "old" فقط إذا قال صراحة: قديم/قديمة/بالقديم/عالقديم.
    - "new" إذا قال: جديد/جديدة/بالجديد.
    - "unspecified" إذا لم يذكر شيئاً. لا تخمّن ولا تحوّل الرقم أبداً.
-5. currency: "SYP" دائماً إلا إذا ذكر عملة أجنبية صراحة (دولار، يورو، تركي...) فاكتب رمزها (USD, EUR, TRY).
-6. category_id: اختر الأنسب من القوائم أدناه حسب نوع العملية. إذا لم يناسب شيء اختر «أخرى» من نفس النوع. للتحويل والدين اجعله null.
+5. currency: "SYP" افتراضياً، و"USD" عند ذكر الدولار. اكتب رمز أي عملة أخرى (EUR, TRY...) إذا ذُكرت حتى يرفضها التطبيق. عند ذكر ليرة قديمة أرجع era: "old" حتى يرفضها التطبيق.
+6. category_id: اختر الأنسب من القوائم أدناه حسب نوع العملية. فضّل اسماً يطابق الكلمة المنطوقة حرفياً إذا كان ضمن تصنيفات المستخدم. إذا لم يناسب شيء اختر «أخرى» من نفس النوع. للتحويل والدين اجعله null.
    أمثلة: تكسي/سرفيس/باص/بنزين/مازوت للسيارة → مواصلات. أكل/خبز/خضرة/شاورما/مطعم/قهوة/سمانة → طعام. دخان/سجاير/معسل → مصاريف أخرى (أو تصنيف تدخين إن وجد). دوا/صيدلية/دكتور → صحة. كهربا/مي/أمبيرات/إيجار/غاز → سكن وفواتير. رصيد/باقة/نت → اتصالات.
 7. account_id / to_account_id: فقط إذا ذكر الحساب صراحة (كاش، المحفظة، شام كاش، البنك...). وإلا null.
 8. day_offset: 0 لليوم، -1 لـ«مبارح/البارحة»، -2 لـ«أول مبارح/قبل يومين»، وهكذا.
@@ -302,7 +305,11 @@ $accounts
     final note = (item['note'] as String?)?.trim();
     final currency = ((item['currency'] as String?) ?? 'SYP').toUpperCase();
     final eraCode = item['era'] as String?;
-    final era = eraCode == 'old' ? CurrencyEra.oldEra : CurrencyEra.newEra;
+    final era = currency == 'USD'
+        ? CurrencyEra.usd
+        : eraCode == 'old'
+        ? CurrencyEra.oldEra
+        : CurrencyEra.newEra;
     final amountNum = item['amount'];
     final amount = amountNum is num ? amountNum : num.tryParse('$amountNum');
 
@@ -322,7 +329,11 @@ $accounts
 
     final rawAmountText = amount == null
         ? null
-        : '${_fmt(amount)}${era == CurrencyEra.oldEra ? ' قديمة' : eraCode == 'new' ? ' جديدة' : ''}';
+        : '${_fmt(amount)}${era == CurrencyEra.oldEra
+              ? ' قديمة'
+              : eraCode == 'new'
+              ? ' جديدة'
+              : ''}';
 
     final base = ExtractionCandidate(
       candidateId: _uuid.v4(),
@@ -337,7 +348,7 @@ $accounts
       note: note,
     );
 
-    if (currency != 'SYP' && currency != 'ل.س' && currency.isNotEmpty) {
+    if (!const {'SYP', 'USD', 'ل.س', ''}.contains(currency)) {
       return base.copyWith(
         intent: TransactionIntent.unknown,
         ambiguities: const [AmbiguityReason.unsupportedCurrency],
@@ -364,7 +375,10 @@ $accounts
       TransactionType.expense => TransactionIntent.expense,
     };
 
-    final validAccounts = {for (final a in ctx.accounts) a.id};
+    final validAccounts = {
+      for (final a in ctx.accounts)
+        if (a.currencyCode == era.currencyCode) a.id,
+    };
     String? account = item['account_id'] as String?;
     if (!validAccounts.contains(account)) account = null;
     String? toAccount = item['to_account_id'] as String?;
@@ -376,9 +390,12 @@ $accounts
           ? CategoryKind.income
           : CategoryKind.expense;
       final requested = item['category_id'] as String?;
-      final match = ctx.categories
-          .where((c) => c.id == requested && c.kind == kind && !c.archived);
-      categoryId = match.isNotEmpty ? match.first.id : _otherCategory(ctx, kind);
+      final match = ctx.categories.where(
+        (c) => c.id == requested && c.kind == kind && !c.archived,
+      );
+      categoryId = match.isNotEmpty
+          ? match.first.id
+          : _otherCategory(ctx, kind);
     }
 
     return _withDefaults(
@@ -398,23 +415,45 @@ $accounts
     ExtractionCandidate c,
     VoiceAnalysisContext ctx,
   ) {
+    if (c.enteredCurrencyEra == CurrencyEra.oldEra) {
+      return c.copyWith(
+        intent: TransactionIntent.unknown,
+        ambiguities: const [AmbiguityReason.unsupportedCurrency],
+        reviewStatus: CandidateReviewStatus.needsReview,
+      );
+    }
     if (c.intent != TransactionIntent.expense &&
         c.intent != TransactionIntent.income &&
         c.intent != TransactionIntent.transfer) {
       return c;
     }
     var candidate = c;
-    if ((candidate.accountId ?? '').isEmpty && ctx.defaultAccountId != null) {
-      candidate = candidate.copyWith(accountId: ctx.defaultAccountId);
+    final accounts = ctx.accounts
+        .where((a) => a.currencyCode == c.enteredCurrencyEra.currencyCode)
+        .toList();
+    if ((candidate.accountId ?? '').isEmpty && accounts.isNotEmpty) {
+      final preferred = accounts
+          .where((a) => a.id == ctx.defaultAccountId)
+          .firstOrNull;
+      candidate = candidate.copyWith(
+        accountId: (preferred ?? accounts.first).id,
+      );
     }
     if (candidate.transactionType == TransactionType.transfer &&
         (candidate.toAccountId ?? '').isEmpty) {
-      final other = ctx.accounts
+      final other = accounts
           .where((a) => a.id != candidate.accountId)
           .map((a) => a.id);
-      if (ctx.accounts.length == 2 && other.isNotEmpty) {
+      if (accounts.length == 2 && other.isNotEmpty) {
         candidate = candidate.copyWith(toAccountId: other.first);
       }
+    }
+    if (candidate.categoryId == null &&
+        candidate.transactionType != TransactionType.transfer) {
+      final kind = candidate.transactionType == TransactionType.income
+          ? CategoryKind.income
+          : CategoryKind.expense;
+      candidate = candidate.copyWith(categoryId: _otherCategory(ctx, kind));
     }
     return recomputeAmbiguities(candidate);
   }
@@ -432,7 +471,9 @@ $accounts
     if (c.amountNewSypQirsh == null || c.amountNewSypQirsh! <= 0) {
       reasons.add(AmbiguityReason.missingAmount);
     }
-    if ((c.accountId ?? '').isEmpty) reasons.add(AmbiguityReason.missingAccount);
+    if ((c.accountId ?? '').isEmpty) {
+      reasons.add(AmbiguityReason.missingAccount);
+    }
     if (c.transactionType == TransactionType.transfer) {
       if ((c.toAccountId ?? '').isEmpty || c.toAccountId == c.accountId) {
         reasons.add(AmbiguityReason.transferNeedsDifferentAccounts);
@@ -440,18 +481,20 @@ $accounts
     } else if ((c.categoryId ?? '').isEmpty) {
       reasons.add(AmbiguityReason.missingCategory);
     }
-    final status = c.reviewStatus == CandidateReviewStatus.excluded ||
+    final status =
+        c.reviewStatus == CandidateReviewStatus.excluded ||
             c.reviewStatus == CandidateReviewStatus.committed
         ? c.reviewStatus
         : reasons.isEmpty
-            ? CandidateReviewStatus.ready
-            : CandidateReviewStatus.needsReview;
+        ? CandidateReviewStatus.ready
+        : CandidateReviewStatus.needsReview;
     return c.copyWith(ambiguities: reasons, reviewStatus: status);
   }
 
   static String? _otherCategory(VoiceAnalysisContext ctx, CategoryKind kind) {
-    final preferred =
-        kind == CategoryKind.expense ? 'cat_other_expense' : 'cat_other_income';
+    final preferred = kind == CategoryKind.expense
+        ? 'cat_other_expense'
+        : 'cat_other_income';
     final active = ctx.categories.where((c) => c.kind == kind && !c.archived);
     for (final c in active) {
       if (c.id == preferred) return c.id;
