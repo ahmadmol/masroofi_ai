@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../money/currency_era.dart';
 import '../../money/money_amount.dart';
 import '../../money/money_formatter.dart';
-import '../tokens/app_colors.dart';
 import '../tokens/app_motion.dart';
 import '../tokens/app_radius.dart';
 import '../tokens/app_spacing.dart';
@@ -11,46 +10,29 @@ import '../tokens/app_typography.dart';
 import '../tokens/finance_colors.dart';
 import 'amount_text.dart';
 
-/// البطاقة البطلة: تدرج زمردي عميق + نقش هندسي + لمسات ذهبية (إحسان)،
-/// إحصاءات بأرقام ثقيلة مفصولة بخط شفاف (المدرسة).
+/// ملخص المصروف اليومي وتدفقات الشهر، دون افتراض رصيد افتتاحي.
 class AppBalanceCard extends StatelessWidget {
   const AppBalanceCard({
     super.key,
     required this.preferredCurrencyEra,
-    this.totalKnownBalanceQirsh,
-    this.hasUnknownBalanceAccounts = false,
-    this.onSettingsTap,
-    this.onAddAccountTap,
+    required this.todayExpenseQirsh,
     this.onToggleMask,
     this.isMasked = false,
     this.monthIncomeQirsh,
     this.monthExpenseQirsh,
-    this.comparableNetChangeQirsh,
-    this.todayExpenseQirsh,
-    this.title,
   });
 
   final CurrencyEra preferredCurrencyEra;
-  final int? totalKnownBalanceQirsh;
-  final bool hasUnknownBalanceAccounts;
+  final int todayExpenseQirsh;
   final bool isMasked;
-  final VoidCallback? onSettingsTap;
-  final VoidCallback? onAddAccountTap;
   final VoidCallback? onToggleMask;
   final int? monthIncomeQirsh;
   final int? monthExpenseQirsh;
-  final int? comparableNetChangeQirsh;
-  final int? todayExpenseQirsh;
-  final String? title;
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final f = context.finance;
-    final balance = totalKnownBalanceQirsh;
     final income = monthIncomeQirsh;
     final expense = monthExpenseQirsh;
-    const onHero = Colors.white;
     final onHeroMuted = Colors.white.withValues(alpha: 0.78);
 
     return Container(
@@ -71,10 +53,7 @@ class AppBalanceCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        title ??
-                            (balance == null
-                                ? 'صافي الأموال'
-                                : 'الرصيد المتاح'),
+                        'مصروف اليوم',
                         style: AppTypography.eyebrow.copyWith(
                           color: onHeroMuted,
                         ),
@@ -90,65 +69,11 @@ class AppBalanceCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.s6),
-                if (balance == null)
-                  Text(
-                    'الرصيد غير محدد',
-                    style: theme.textTheme.titleLarge?.copyWith(color: onHero),
-                  )
-                else
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _balanceAmount(context, balance),
-                  ),
-                if (todayExpenseQirsh != null) ...[
-                  const SizedBox(height: 2),
-                  Text.rich(
-                    TextSpan(
-                      text: 'صرفت اليوم ',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: onHeroMuted,
-                      ),
-                      children: [
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: _amount(
-                            todayExpenseQirsh!,
-                            theme.textTheme.labelLarge?.copyWith(
-                              color: const Color(0xFFFFAAAA),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                if (balance == null || hasUnknownBalanceAccounts) ...[
-                  const SizedBox(height: AppSpacing.s4),
-                  if (balance != null)
-                    Text(
-                      'بعض الأرصدة الافتتاحية غير محددة.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: onHeroMuted,
-                      ),
-                    ),
-                  if (onAddAccountTap != null)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.goldLight,
-                          padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: onAddAccountTap,
-                        icon: const Icon(Icons.add_card_rounded, size: 18),
-                        label: const Text('مراجعة الحسابات'),
-                      ),
-                    ),
-                ],
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _animatedAmount(context, todayExpenseQirsh),
+                ),
                 if (income != null && expense != null) ...[
                   const SizedBox(height: AppSpacing.s16),
                   Container(
@@ -198,7 +123,7 @@ class AppBalanceCard extends StatelessWidget {
     );
   }
 
-  Widget _balanceAmount(BuildContext context, int qirsh) {
+  Widget _animatedAmount(BuildContext context, int qirsh) {
     final style = AppTypography.moneyHero.copyWith(color: Colors.white);
     if (isMasked || AppMotion.reduced(context)) return _amount(qirsh, style);
     if (qirsh.abs() > 1000000000000) return _amount(qirsh, style);

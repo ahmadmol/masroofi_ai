@@ -158,45 +158,63 @@ class PeriodSegmentedControl extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
         boxShadow: f.cardShadow,
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (final p in ReportPeriod.values)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: p == value,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(p),
-                  child: AnimatedContainer(
-                    duration: AppMotion.of(context, AppMotion.normal),
-                    curve: AppMotion.curveDefault,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.s10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: p == value
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.surface.withValues(alpha: 0),
-                      borderRadius: AppRadius.brPill,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      p.label,
-                      maxLines: 1,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: p == value
-                            ? theme.colorScheme.onPrimary
-                            : f.textMuted,
-                        fontWeight: p == value
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                      ),
-                    ),
+          Positioned.fill(
+            child: AnimatedAlign(
+              duration: AppMotion.of(context, AppMotion.normal),
+              curve: AppMotion.curveEnter,
+              alignment: AlignmentDirectional(
+                -1 + 2 * value.index / (ReportPeriod.values.length - 1),
+                0,
+              ),
+              child: FractionallySizedBox(
+                widthFactor: 1 / ReportPeriod.values.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    borderRadius: AppRadius.brPill,
                   ),
                 ),
               ),
             ),
+          ),
+          Row(
+            children: [
+              for (final p in ReportPeriod.values)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: p == value,
+                    child: InkWell(
+                      borderRadius: AppRadius.brPill,
+                      onTap: () => onChanged(p),
+                      child: Container(
+                        alignment: Alignment.center,
+                        constraints: const BoxConstraints(minHeight: 46),
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedDefaultTextStyle(
+                            duration: AppMotion.of(context, AppMotion.fast),
+                            style: theme.textTheme.labelLarge!.copyWith(
+                              color: p == value
+                                  ? theme.colorScheme.onPrimary
+                                  : f.textMuted,
+                              fontWeight: p == value
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                            child: Text(p.label, maxLines: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -289,6 +307,127 @@ class PeriodNavigator extends StatelessWidget {
   }
 }
 
+/// تعرض الحركات الفعلية لكل عملة. اختيار صف يغيّر التفاصيل أسفله فقط.
+class ReportCurrencyOverview extends StatelessWidget {
+  const ReportCurrencyOverview({
+    super.key,
+    required this.local,
+    required this.dollars,
+    required this.localEra,
+    required this.display,
+    required this.onSelect,
+  });
+
+  final PeriodReport local;
+  final PeriodReport dollars;
+  final CurrencyEra localEra;
+  final ReportDisplay display;
+  final ValueChanged<CurrencyEra> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final finance = context.finance;
+    Widget cell(Widget child) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(fit: BoxFit.scaleDown, child: child),
+      ),
+    );
+    Widget row(CurrencyEra era, String label, PeriodReport report) {
+      final selected = display.era == era;
+      Widget figure(String metric, int qirsh, Color color) {
+        final amount = MoneyAmount.fromQirsh(qirsh);
+        return cell(
+          Text(
+            display.masked
+                ? kMaskedAmount
+                : MoneyFormatter.format(
+                    amount: amount,
+                    era: era,
+                    includeCurrency: false,
+                  ),
+            textDirection: TextDirection.ltr,
+            semanticsLabel: display.masked
+                ? '$metric، المبلغ مخفي'
+                : '$metric، ${MoneyFormatter.format(amount: amount, era: era, spellOutCurrency: true)}',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        );
+      }
+
+      return Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? colors.primaryContainer : Colors.transparent,
+          borderRadius: AppRadius.br12,
+          child: InkWell(
+            key: ValueKey('report-${era.currencyCode}'),
+            borderRadius: AppRadius.br12,
+            onTap: selected ? null : () => onSelect(era),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Row(
+                children: [
+                  cell(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (selected)
+                          Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                        Text(label, style: theme.textTheme.labelLarge),
+                      ],
+                    ),
+                  ),
+                  figure('الدخل', report.incomeQirsh, finance.income),
+                  figure('المصروف', report.expenseQirsh, finance.expense),
+                  figure('الصافي', report.netQirsh, colors.onSurface),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (final label in ['العملة', 'الدخل', 'المصروف', 'الصافي'])
+              cell(Text(label, style: theme.textTheme.labelMedium)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        row(
+          localEra,
+          localEra == CurrencyEra.oldEra ? 'ليرة قديمة' : 'الليرة',
+          local,
+        ),
+        row(CurrencyEra.usd, 'الدولار', dollars),
+        const Divider(height: 20),
+        Text(
+          display.era == CurrencyEra.usd
+              ? 'تفاصيل الدولار'
+              : 'تفاصيل الليرة السورية',
+          style: theme.textTheme.titleSmall,
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
 /// بطاقة ملخص الفترة: المصروف، المقارنة، الدخل، الصافي، العدد، المتوسط.
 class ReportSummaryCard extends StatelessWidget {
   const ReportSummaryCard({
@@ -296,11 +435,13 @@ class ReportSummaryCard extends StatelessWidget {
     required this.report,
     required this.display,
     required this.comparisonLabel,
+    this.currencyOverview,
   });
 
   final PeriodReport report;
   final ReportDisplay display;
   final String comparisonLabel;
+  final ReportCurrencyOverview? currencyOverview;
 
   @override
   Widget build(BuildContext context) {
@@ -310,87 +451,102 @@ class ReportSummaryCard extends StatelessWidget {
     final isDay = report.period == ReportPeriod.day;
 
     return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.s20),
+      padding: EdgeInsets.all(currencyOverview == null ? 20 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (currencyOverview != null)
+            currencyOverview!
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppIconTile(
+                  icon: Icons.north_east_rounded,
+                  color: f.expense,
+                  size: 40,
+                ),
+                const SizedBox(width: AppSpacing.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'إجمالي المصروف',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: f.textMuted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ReportAmount(
+                          qirsh: report.expenseQirsh,
+                          display: display,
+                          style: theme.textTheme.headlineSmall,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.s8),
+                _DeltaBadge(percent: report.expenseDeltaPercent),
+              ],
+            ),
+          const SizedBox(height: AppSpacing.s6),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppIconTile(
-                icon: Icons.north_east_rounded,
-                color: f.expense,
-                size: 40,
-              ),
-              const SizedBox(width: AppSpacing.s12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'إجمالي المصروف',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: f.textMuted,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ReportAmount(
-                        qirsh: report.expenseQirsh,
-                        display: display,
-                        style: theme.textTheme.headlineSmall,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  comparisonLabel,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: f.textFaint,
+                  ),
                 ),
               ),
-              const SizedBox(width: AppSpacing.s8),
-              _DeltaBadge(percent: report.expenseDeltaPercent),
+              if (currencyOverview != null)
+                _DeltaBadge(percent: report.expenseDeltaPercent),
             ],
-          ),
-          const SizedBox(height: AppSpacing.s6),
-          Text(
-            comparisonLabel,
-            style: theme.textTheme.bodySmall?.copyWith(color: f.textFaint),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.s16),
             child: Divider(height: 1, color: theme.colorScheme.outlineVariant),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: _Metric(
-                  icon: Icons.south_west_rounded,
-                  color: f.income,
-                  label: 'الدخل',
-                  value: ReportAmount(
-                    qirsh: report.incomeQirsh,
-                    display: display,
+          if (currencyOverview == null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.south_west_rounded,
                     color: f.income,
+                    label: 'الدخل',
+                    value: ReportAmount(
+                      qirsh: report.incomeQirsh,
+                      display: display,
+                      color: f.income,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s12),
-              Expanded(
-                child: _Metric(
-                  icon: Icons.account_balance_wallet_outlined,
-                  color: net >= 0 ? f.income : f.expense,
-                  label: 'الصافي',
-                  value: ReportAmount(
-                    qirsh: net,
-                    display: display,
-                    showSign: true,
+                const SizedBox(width: AppSpacing.s12),
+                Expanded(
+                  child: _Metric(
+                    icon: Icons.account_balance_wallet_outlined,
                     color: net >= 0 ? f.income : f.expense,
+                    label: 'الصافي',
+                    value: ReportAmount(
+                      qirsh: net,
+                      display: display,
+                      showSign: true,
+                      color: net >= 0 ? f.income : f.expense,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.s16),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s16),
+          ],
           Row(
             children: [
               Expanded(

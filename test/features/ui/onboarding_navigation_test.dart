@@ -192,18 +192,19 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 600));
     // 4. التحقق من الوصول للرئيسية بنجاح
-    expect(find.text('سجّل بصوتك'), findsOneWidget);
+    expect(find.text('سجّل بصوتك'), findsNothing);
     expect(repository._settings.onboardingCompleted, isTrue);
     expect(
       repository._settings.onboardingDraft!.openingBalanceNewQirsh,
       isNull,
     );
     expect(repository._settings.onboardingDraft!.monthlyBudgetNewQirsh, 40450);
-    expect(find.text('صافي الأموال'), findsOneWidget);
+    expect(find.text('صافي الأموال'), findsNothing);
     expect(find.text('بجملة'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('مصروف اليوم'), 180);
     expect(find.text('مصروف اليوم'), findsOneWidget);
-    expect(find.text('دخل اليوم'), findsOneWidget);
+    expect(find.text('دخل الشهر'), findsOneWidget);
+    expect(find.text('مصروف الشهر'), findsOneWidget);
 
     // 5. ضغط مطوّل على زر الصوت المركزي ← بطاقة الكتابة الزجاجية
     await tester.longPress(find.bySemanticsLabel('تسجيل صوتي'));

@@ -48,7 +48,7 @@ class DayDetailsScreen extends ConsumerWidget {
           : settings?.preferredCurrencyEra == CurrencyEra.oldEra
           ? CurrencyEra.oldEra
           : CurrencyEra.newEra,
-      masked: settings?.maskAmountsOnDashboard ?? false,
+      masked: settings?.maskAmountsOnDashboard ?? true,
     );
     final now = DateTime.now();
     final day = ReportAggregator.dateOnly(date);
@@ -273,11 +273,13 @@ class _SummaryStat extends StatelessWidget {
           children: [
             AppIconTile(icon: icon, color: color, size: 28, iconSize: 16),
             const SizedBox(width: AppSpacing.s8),
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: context.finance.textMuted,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: context.finance.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

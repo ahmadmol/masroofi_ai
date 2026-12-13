@@ -26,7 +26,7 @@ void main() {
     testWidgets('masking excludes amounts on the first frame in $brightness', (
       tester,
     ) async {
-      const amounts = [987654321, 123456, 45678, 9801];
+      const amounts = [987654321, 123456, 45678];
       var masked = false;
       await tester.pumpWidget(
         _screen(
@@ -38,10 +38,9 @@ void main() {
                 child: StatefulBuilder(
                   builder: (context, update) => AppBalanceCard(
                     preferredCurrencyEra: CurrencyEra.newEra,
-                    totalKnownBalanceQirsh: amounts[0],
+                    todayExpenseQirsh: amounts[0],
                     monthIncomeQirsh: amounts[1],
                     monthExpenseQirsh: amounts[2],
-                    todayExpenseQirsh: amounts[3],
                     isMasked: masked,
                     onToggleMask: () => update(() => masked = !masked),
                   ),
@@ -129,7 +128,7 @@ void main() {
     });
   }
 
-  testWidgets('balance stays exact for accessibility during count-up', (
+  testWidgets('daily spend stays exact for accessibility during count-up', (
     tester,
   ) async {
     final balance = ValueNotifier(100000);
@@ -142,7 +141,7 @@ void main() {
             valueListenable: balance,
             builder: (context, value, _) => AppBalanceCard(
               preferredCurrencyEra: CurrencyEra.newEra,
-              totalKnownBalanceQirsh: value,
+              todayExpenseQirsh: value,
             ),
           ),
         ),

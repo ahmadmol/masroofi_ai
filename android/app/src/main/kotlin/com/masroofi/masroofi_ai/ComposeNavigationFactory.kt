@@ -147,12 +147,14 @@ private fun MasroofiNavigation(
 ) {
     val colors = if (style.dark) {
         darkColorScheme(
-            primary = Mint, surface = Color(0xFF162125), outlineVariant = Color(0xFF293A3E),
+            primary = Mint, onPrimary = OnMint,
+            surface = Color(0xFF162125), outlineVariant = Color(0xFF293A3E),
             onSurfaceVariant = Color(0xFF9BB1AE), background = Color(0xFF0D1518),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF087761), surface = Color.White, outlineVariant = Color(0xFFD8E4DF),
+            primary = Color(0xFF087761), onPrimary = Color.White,
+            surface = Color.White, outlineVariant = Color(0xFFD8E4DF),
             onSurfaceVariant = Color(0xFF526D68), background = Color(0xFFF3F7F5),
         )
     }
@@ -243,6 +245,7 @@ private fun VoiceButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
 ) {
+    val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -261,12 +264,12 @@ private fun VoiceButton(
     ) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale }
-                .background(MaterialTheme.colorScheme.background, CircleShape)
-                .border(1.dp, Mint.copy(alpha = 0.36f), CircleShape)
-                .padding(5.dp).background(Mint, CircleShape),
+                .background(colors.background, CircleShape)
+                .border(1.dp, colors.primary.copy(alpha = 0.36f), CircleShape)
+                .padding(5.dp).background(colors.primary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.nav_mic), "تسجيل صوتي", Modifier.size(26.dp), tint = OnMint)
+            Icon(painterResource(R.drawable.nav_mic), "تسجيل صوتي", Modifier.size(26.dp), tint = colors.onPrimary)
         }
     }
 }

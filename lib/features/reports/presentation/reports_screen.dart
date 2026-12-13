@@ -20,7 +20,7 @@ import 'widgets/week_report_cards.dart';
 
 export '../domain/report_aggregator.dart' show ReportPeriod;
 
-/// شاشة التقارير: يومي / أسبوعي / شهري مع التنقل بين الفترات،
+/// تقارير يومية وأسبوعية وشهرية وسنوية مع التنقل بين الفترات،
 /// وكل يوم فيه حركات قابل للنقر لعرض تفاصيله.
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key, this.now = DateTime.now});
@@ -58,9 +58,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     });
   }
 
-  void _openDay(DateTime day) =>
-      DayDetailsScreen.show(context, day, currencyCode: _currency.currencyCode);
-
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsControllerProvider).asData?.value;
@@ -71,11 +68,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       CurrencyEra.oldEra => CurrencyEra.oldEra,
       _ => CurrencyEra.newEra,
     };
-    final display = ReportDisplay(
-      era: _currency == CurrencyEra.usd ? CurrencyEra.usd : era,
-      masked: settings?.maskAmountsOnDashboard ?? false,
-    );
-
     return Scaffold(
       appBar: AppBar(title: const Text('التقارير المالية')),
       body: ledgerAsync.when(
@@ -85,7 +77,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           error: err,
           onRetry: () => ref.invalidate(ledgerReadModelProvider),
         ),
-        data: (model) => _buildBody(context, model, display, weekStartsOn),
+        data: (model) => _buildBody(
+          context,
+          model,
+          era,
+          weekStartsOn,
+          settings?.maskAmountsOnDashboard ?? true,
+        ),
       ),
     );
   }
@@ -93,19 +91,31 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget _buildBody(
     BuildContext context,
     LedgerReadModel model,
-    ReportDisplay display,
+    CurrencyEra localEra,
     int weekStartsOn,
+    bool masked,
   ) {
     final now = widget.now();
     final today = ReportAggregator.dateOnly(now);
-    final report = ReportAggregator.aggregate(
+    final hasUsd =
+        model.accounts.values.any((a) => a.currencyCode == 'USD') ||
+        model.activeTransactions.any((t) => t.currencyCode == 'USD');
+    final isUsd = hasUsd && _currency == CurrencyEra.usd;
+    final display = ReportDisplay(
+      era: isUsd ? CurrencyEra.usd : localEra,
+      masked: masked,
+    );
+    PeriodReport aggregate(String code) => ReportAggregator.aggregate(
       transactions: model.transactions.values,
-      currencyCode: _currency.currencyCode,
+      currencyCode: code,
       period: _period,
       anchor: _anchor,
       now: now,
       weekStartsOn: weekStartsOn,
     );
+    final local = aggregate('SYP');
+    final dollars = hasUsd ? aggregate('USD') : null;
+    final report = isUsd ? dollars! : local;
     final range = report.range;
     final isCurrent = ReportAggregator.isCurrent(range, now);
     final canNext = ReportAggregator.canGoNext(
@@ -114,7 +124,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       now,
       weekStartsOn: weekStartsOn,
     );
-    final contentKey = ValueKey('${_period.name}-${range.start}');
+    final contentKey = ValueKey((_period, range.start, display.era));
 
     return RefreshIndicator(
       onRefresh: () => ref.read(ledgerReadModelProvider.notifier).refresh(),
@@ -127,23 +137,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ),
         children: [
           PeriodSegmentedControl(value: _period, onChanged: _setPeriod),
-          if (model.accounts.values.any(
-            (account) => account.currencyCode == 'USD',
-          )) ...[
-            const SizedBox(height: AppSpacing.s12),
-            SegmentedButton<CurrencyEra>(
-              segments: const [
-                ButtonSegment(
-                  value: CurrencyEra.newEra,
-                  label: Text('ليرة سورية'),
-                ),
-                ButtonSegment(value: CurrencyEra.usd, label: Text('دولار')),
-              ],
-              selected: {_currency},
-              onSelectionChanged: (values) =>
-                  setState(() => _currency = values.single),
-            ),
-          ],
           const SizedBox(height: AppSpacing.s12),
           PeriodNavigator(
             label: ArabicDates.periodLabel(_period, range, now),
@@ -165,6 +158,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     report: report,
                     display: display,
                     comparisonLabel: _comparisonLabel(isCurrent),
+                    currencyOverview: dollars == null
+                        ? null
+                        : ReportCurrencyOverview(
+                            local: local,
+                            dollars: dollars,
+                            localEra: localEra,
+                            display: display,
+                            onSelect: (era) => setState(() => _currency = era),
+                          ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.s20),
@@ -208,6 +210,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     DateTime today,
     int weekStartsOn,
   ) {
+    void openDay(DateTime day) => DayDetailsScreen.show(
+      context,
+      day,
+      currencyCode: display.era.currencyCode,
+    );
     if (report.isEmpty) {
       return [
         Padding(
@@ -272,7 +279,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             child: WeeklyBarChartCard(
               report: report,
               today: today,
-              onDayTap: _openDay,
+              onDayTap: openDay,
             ),
           ),
           const SizedBox(height: AppSpacing.s20),
@@ -287,7 +294,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               report: report,
               display: display,
               today: today,
-              onDayTap: _openDay,
+              onDayTap: openDay,
             ),
           ),
           if (categories.isNotEmpty) ...[
@@ -336,7 +343,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               display: display,
               today: today,
               weekStartsOn: weekStartsOn,
-              onDayTap: _openDay,
+              onDayTap: openDay,
             ),
           ),
           if (report.expenseQirsh > 0) ...[

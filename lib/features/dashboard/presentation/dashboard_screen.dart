@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,7 +10,6 @@ import '../../../core/design_system/components/app_error_state.dart';
 import '../../../core/design_system/components/app_loading_state.dart';
 import '../../../core/design_system/components/app_primitives.dart';
 import '../../../core/design_system/components/masroofi_logo.dart';
-import '../../../core/design_system/tokens/app_motion.dart';
 import '../../../core/design_system/tokens/app_radius.dart';
 import '../../../core/design_system/tokens/app_spacing.dart';
 import '../../../core/design_system/tokens/finance_colors.dart';
@@ -20,10 +17,8 @@ import '../../../core/ledger/ledger_projection.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/currency_era.dart';
 import '../../../core/money/money_amount.dart';
-import '../../../core/money/money_formatter.dart';
 import '../../../core/notifications/local_notification_service.dart';
 import '../../../core/security/dashboard_visibility.dart';
-import '../../settings/domain/app_settings.dart';
 import '../../categories/presentation/category_icons.dart';
 import '../../settings/presentation/notifications_sheet.dart';
 import '../../settings/presentation/settings_controller.dart';
@@ -32,7 +27,8 @@ import '../../transactions/presentation/day_details_screen.dart';
 import '../../transactions/presentation/transaction_details_screen.dart';
 import '../../transactions/presentation/transaction_editor_screen.dart';
 import '../../voice_capture/presentation/voice_capture_sheet.dart';
-import '../../widgets_sync/home_widget_sync.dart';
+
+import 'spending_curve.dart';
 
 const _arabicMonths = [
   'كانون الثاني',
@@ -57,9 +53,8 @@ const _arabicWeekdays = [
   'السبت',
   'الأحد',
 ];
-const _shortWeekdays = ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'];
 
-/// الشاشة الرئيسية: الرصيد، مصروف اليوم، الإدخال الصوتي، وآخر الحركات.
+/// مصروف اليوم وتدفقات الشهر، إجراءات سريعة، إنفاق الأسبوع وآخر الحركات.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
@@ -96,10 +91,6 @@ class DashboardScreen extends ConsumerWidget {
                     .read(settingsControllerProvider.notifier)
                     .updateMaskAmountsOnDashboard(!reveal);
               },
-              weekStartsOn: settings.weekStartsOn,
-              hasAi:
-                  settings.hasAiKey ||
-                  const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty,
             ),
           ),
         ),
@@ -113,16 +104,11 @@ class _DashboardBody extends StatelessWidget {
     required this.model,
     required this.isMasked,
     required this.onToggleMask,
-    required this.hasAi,
-    required this.weekStartsOn,
   });
 
   final LedgerReadModel model;
   final bool isMasked;
   final VoidCallback onToggleMask;
-  final bool hasAi;
-  final WeekStartDay weekStartsOn;
-
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -130,22 +116,12 @@ class _DashboardBody extends StatelessWidget {
     final endToday = DateTime(now.year, now.month, now.day + 1);
     final startMonth = DateTime(now.year, now.month);
     final endMonth = DateTime(now.year, now.month + 1);
-    final weekOffset = (now.weekday - weekStartsOn.weekdayNumber) % 7;
-    final startWeek = DateTime(now.year, now.month, now.day - weekOffset);
-    final endWeek = DateTime(
-      startWeek.year,
-      startWeek.month,
-      startWeek.day + 7,
-    );
-    final todayExpense = todayExpenseQirsh(model, now: now);
-    final todayIncome = model.getIncomeInWindowQirsh(
+    final todayExpense = model.getExpensesInWindowQirsh(
       startToday.toUtc(),
       endToday.toUtc(),
     );
     final month = model.summarizeCashFlow(startMonth.toUtc(), endMonth.toUtc());
     final recent = model.activeTransactions.take(6).toList();
-    final todayCount = model.getTransactionsForLocalDate(startToday).length;
-
     var i = 0;
     Widget item(Widget child) => FadeSlideIn(index: i++, child: child);
 
@@ -157,52 +133,21 @@ class _DashboardBody extends StatelessWidget {
         item(
           AppBalanceCard(
             preferredCurrencyEra: CurrencyEra.newEra,
-            totalKnownBalanceQirsh: model.getTotalKnownBalanceQirsh(),
             isMasked: isMasked,
             onToggleMask: onToggleMask,
             todayExpenseQirsh: todayExpense,
             monthIncomeQirsh: month.incomeQirsh,
             monthExpenseQirsh: month.expenseQirsh,
-            onAddAccountTap: () => context.go(RouteNames.accounts),
           ),
         ),
-        if (model.activeAccounts.any(
-          (account) => account.currencyCode == 'USD',
-        )) ...[
-          const SizedBox(height: AppSpacing.s12),
-          item(
-            _DollarSummary(model: model, isMasked: isMasked, today: startToday),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.s16),
-        item(_VoicePromptCard(hasAi: hasAi)),
         const SizedBox(height: AppSpacing.s16),
         item(const _QuickActions()),
-        const SizedBox(height: AppSpacing.s20),
-        item(
-          _TodayStrip(
-            expense: todayExpense,
-            income: todayIncome,
-            count: todayCount,
-            isMasked: isMasked,
-          ),
-        ),
         const SizedBox(height: AppSpacing.s16),
         item(_WeekSpendCard(model: model, isMasked: isMasked, now: now)),
         const SizedBox(height: AppSpacing.s16),
         item(
-          _TopCategoriesCard(
-            model: model,
-            isMasked: isMasked,
-            from: startWeek,
-            to: endWeek,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.s20),
-        item(
           AppSectionHeader(
             title: 'آخر الحركات',
-            subtitle: recent.isEmpty ? null : 'اضغط على أي حركة لعرض تفاصيلها',
             actionLabel: recent.isEmpty ? null : 'السجل الكامل',
             onAction: () => context.go(RouteNames.transactions),
           ),
@@ -218,57 +163,6 @@ class _DashboardBody extends StatelessWidget {
               ),
             ),
       ],
-    );
-  }
-}
-
-class _DollarSummary extends StatelessWidget {
-  const _DollarSummary({
-    required this.model,
-    required this.isMasked,
-    required this.today,
-  });
-
-  final LedgerReadModel model;
-  final bool isMasked;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context) {
-    final tomorrow = DateTime(today.year, today.month, today.day + 1);
-    final flow = model.summarizeCashFlow(
-      today.toUtc(),
-      tomorrow.toUtc(),
-      currencyCode: 'USD',
-    );
-    final balance = model.getTotalKnownBalanceQirsh(currencyCode: 'USD');
-    String amount(int? value) => isMasked
-        ? '••••'
-        : value == null
-        ? 'غير محدد'
-        : MoneyFormatter.format(
-            amount: MoneyAmount.fromQirsh(value),
-            era: CurrencyEra.usd,
-          );
-
-    return AppCard(
-      child: Row(
-        children: [
-          for (final (label, value) in [
-            ('رصيد الدولار', balance),
-            ('دخل اليوم', flow.incomeQirsh),
-            ('مصروف اليوم', flow.expenseQirsh),
-          ])
-            Expanded(
-              child: Column(
-                children: [
-                  Text(label, style: Theme.of(context).textTheme.labelSmall),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(amount(value))),
-                ],
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -368,68 +262,6 @@ class _Header extends ConsumerWidget {
   }
 }
 
-class _VoicePromptCard extends StatelessWidget {
-  const _VoicePromptCard({required this.hasAi});
-  final bool hasAi;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final f = context.finance;
-    return AppCard(
-      onTap: () => showVoiceCaptureSheet(context),
-      backgroundColor: f.surfaceMint,
-      borderColor: theme.colorScheme.primary.withValues(alpha: 0.18),
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          AppIconTile(
-            icon: Icons.mic_none_rounded,
-            color: theme.colorScheme.primary,
-            size: 44,
-            iconSize: 24,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'سجّل بصوتك',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: AppStatusBadge(
-                        label: hasAi ? 'ذكاء اصطناعي' : 'باللهجة السورية',
-                        tone: hasAi ? BadgeTone.gold : BadgeTone.brand,
-                        icon: hasAi ? Icons.auto_awesome : null,
-                        dense: true,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '«دفعت تكسي عشرين ألف وأكلت شاورما بعشرة»',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_left_rounded, color: theme.colorScheme.primary),
-        ],
-      ),
-    );
-  }
-}
-
 class _QuickActions extends StatelessWidget {
   const _QuickActions();
 
@@ -496,91 +328,6 @@ class _QuickActions extends StatelessWidget {
   }
 }
 
-class _TodayStrip extends StatelessWidget {
-  const _TodayStrip({
-    required this.expense,
-    required this.income,
-    required this.count,
-    required this.isMasked,
-  });
-
-  final int expense;
-  final int income;
-  final int count;
-  final bool isMasked;
-
-  @override
-  Widget build(BuildContext context) {
-    final f = context.finance;
-    final theme = Theme.of(context);
-    Widget cell(String label, Widget value, IconData icon, Color color) =>
-        Expanded(
-          child: Row(
-            children: [
-              AppIconTile(icon: icon, color: color, size: 34, circle: true),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: theme.textTheme.labelSmall),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: value,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-
-    Widget money(int q, Color c) => isMasked
-        ? Text('••••', style: theme.textTheme.titleSmall)
-        : AmountText(
-            amount: MoneyAmount.fromQirsh(q),
-            abbreviateCurrency: true,
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: c,
-              fontWeight: FontWeight.w700,
-            ),
-          );
-
-    return AppCard(
-      onTap: () => DayDetailsScreen.show(context, DateTime.now()),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Row(
-        children: [
-          cell(
-            'مصروف اليوم',
-            money(expense, f.expense),
-            Icons.north_east_rounded,
-            f.expense,
-          ),
-          cell(
-            'دخل اليوم',
-            money(income, f.income),
-            Icons.south_west_rounded,
-            f.income,
-          ),
-          cell(
-            'حركات اليوم',
-            Text(
-              '$count',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Icons.receipt_long_rounded,
-            theme.colorScheme.primary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _WeekSpendCard extends StatelessWidget {
   const _WeekSpendCard({
     required this.model,
@@ -595,19 +342,16 @@ class _WeekSpendCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final f = context.finance;
-    final today = DateTime(now.year, now.month, now.day);
     final days = [
-      for (var i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
+      for (var i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i),
     ];
     final values = [
       for (final d in days)
         model.getExpensesInWindowQirsh(
           d.toUtc(),
-          d.add(const Duration(days: 1)).toUtc(),
+          DateTime(d.year, d.month, d.day + 1).toUtc(),
         ),
     ];
-    final maxV = values.fold<int>(0, math.max);
     final total = values.fold<int>(0, (a, b) => a + b);
 
     return AppCard(
@@ -630,175 +374,29 @@ class _WeekSpendCard extends StatelessWidget {
                 ),
               ),
               if (!isMasked)
-                AmountText(
-                  amount: MoneyAmount.fromQirsh(total),
-                  abbreviateCurrency: true,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AmountText(
+                        amount: MoneyAmount.fromQirsh(total),
+                        abbreviateCurrency: true,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            height: 96,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: AppRadius.br12,
-                      onTap: () => DayDetailsScreen.show(context, days[i]),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TweenAnimationBuilder<double>(
-                            key: ValueKey(isMasked),
-                            tween: Tween(
-                              begin: 0,
-                              end: isMasked || maxV == 0 ? 0 : values[i] / maxV,
-                            ),
-                            duration: AppMotion.of(context, AppMotion.chart),
-                            curve: AppMotion.curveEnter,
-                            builder: (context, v, _) => Container(
-                              width: 13,
-                              height: 4 + 62 * v,
-                              decoration: BoxDecoration(
-                                borderRadius: AppRadius.br8,
-                                color: isMasked || values[i] == 0
-                                    ? theme.colorScheme.outlineVariant
-                                    : f.expense.withValues(
-                                        alpha: i == 6 ? 1 : 0.62,
-                                      ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _shortWeekdays[days[i].weekday - 1],
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: i == 6
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: i == 6 ? theme.colorScheme.primary : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          SpendingCurve(
+            days: days,
+            expenses: values,
+            era: CurrencyEra.newEra,
+            masked: isMasked,
+            onDay: (day) => DayDetailsScreen.show(context, day),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TopCategoriesCard extends StatelessWidget {
-  const _TopCategoriesCard({
-    required this.model,
-    required this.isMasked,
-    required this.from,
-    required this.to,
-  });
-
-  final LedgerReadModel model;
-  final bool isMasked;
-  final DateTime from;
-  final DateTime to;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final totals = <String, int>{};
-    for (final t in model.activeTransactions) {
-      if (!t.isExpense || t.currencyCode != 'SYP' || t.categoryId == null) {
-        continue;
-      }
-      final at = t.occurredAtUtc.toLocal();
-      if (at.isBefore(from) || !at.isBefore(to)) continue;
-      totals[t.categoryId!] =
-          (totals[t.categoryId!] ?? 0) + t.amountNewSypQirsh;
-    }
-    if (totals.isEmpty) return const SizedBox.shrink();
-    final sum = totals.values.fold<int>(0, (a, b) => a + b);
-    final top = totals.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    return AppCard(
-      onTap: () => context.go(RouteNames.reports),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('وين راحت مصاريفك هالأسبوع؟', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 12),
-          for (final e in top.take(4)) ...[
-            Builder(
-              builder: (context) {
-                final cat = model.categories[e.key];
-                final color = cat == null
-                    ? theme.colorScheme.primary
-                    : CategoryIcons.getColor(cat.colorToken, theme);
-                final share = sum == 0 ? 0.0 : e.value / sum;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      AppIconTile(
-                        icon: cat == null
-                            ? Icons.category_rounded
-                            : CategoryIcons.getIcon(cat.iconKey),
-                        color: color,
-                        size: 34,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    cat?.name ?? 'غير مصنف',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelLarge,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: Text(
-                                      isMasked
-                                          ? '${(share * 100).round()}%'
-                                          : '${MoneyFormatter.format(amount: MoneyAmount.fromQirsh(e.value), abbreviateCurrency: true)} · ${(share * 100).round()}%',
-                                      style: theme.textTheme.labelSmall,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            AppProgressBar(
-                              value: share,
-                              height: 6,
-                              color: color,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
         ],
       ),
     );

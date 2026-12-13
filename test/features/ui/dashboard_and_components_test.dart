@@ -19,7 +19,12 @@ import 'package:masroofi_ai/core/storage/app_directories.dart';
 import 'package:masroofi_ai/core/storage/local_event_store.dart';
 import 'package:masroofi_ai/core/storage/local_event_store_provider.dart';
 import 'package:masroofi_ai/features/accounts/domain/financial_account.dart';
+import 'package:masroofi_ai/features/accounts/presentation/accounts_screen.dart';
+import 'package:masroofi_ai/features/accounts/presentation/account_editor_sheet.dart';
+import 'package:masroofi_ai/features/categories/presentation/categories_screen.dart';
+import 'package:masroofi_ai/features/transactions/presentation/day_details_screen.dart';
 import 'package:masroofi_ai/features/categories/domain/category.dart';
+import 'package:masroofi_ai/features/savings_circles/presentation/savings_circles_controller.dart';
 import 'package:masroofi_ai/features/settings/data/app_settings_repository.dart';
 import 'package:masroofi_ai/features/settings/domain/app_settings.dart';
 import 'package:masroofi_ai/features/settings/presentation/settings_controller.dart';
@@ -84,6 +89,7 @@ class _TestLedgerNotifier extends LedgerNotifier {
           iconKey: 'restaurant',
           colorToken: 'orange',
           kind: CategoryKind.expense,
+          isBuiltIn: true,
         ),
       },
       templates: {},
@@ -188,7 +194,7 @@ void main() {
 
       // 1. شاشة الرئيسية مفتوحة
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('سجّل بصوتك'), findsOneWidget);
+      expect(find.text('سجّل بصوتك'), findsNothing);
       final router = ProviderScope.containerOf(
         tester.element(find.byType(AppNavigationBar)),
       ).read(appRouterProvider);
@@ -212,6 +218,21 @@ void main() {
       await tester.tap(find.byTooltip('إظهار المبالغ').first);
       await tester.pumpAndSettle();
       expect(repository._settings.maskAmountsOnDashboard, isFalse);
+
+      expect(find.text('وين راحت مصاريفك هالأسبوع؟'), findsNothing);
+      final currentDay = find.byKey(const ValueKey('spending-day-6'));
+      final firstDay = find.byKey(const ValueKey('spending-day-0'));
+      await tester.ensureVisible(currentDay);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(firstDay).dx,
+        greaterThan(tester.getCenter(currentDay).dx),
+      );
+      await tester.tap(currentDay);
+      await tester.pumpAndSettle();
+      expect(find.byType(DayDetailsScreen), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
 
       // Dashboard shortcut and old deep links share the same branch.
       final all = find.text('السجل الكامل');
@@ -241,13 +262,48 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const ValueKey('history-title')), findsOneWidget);
 
+      expect(find.byKey(const ValueKey('history-summary')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('history-toggle-totals')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-summary')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('history-toggle-totals')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-period')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('history-filters')));
+      await tester.pumpAndSettle();
+      for (final key in ['period', 'category', 'account', 'source']) {
+        expect(find.byKey(ValueKey('history-$key')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const ValueKey('history-type-income')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عرض النتائج'));
+      await tester.pumpAndSettle();
+      expect(find.text('لا حركات مطابقة'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('history-add')));
       await tester.pumpAndSettle();
       expect(find.byType(TransactionEditorScreen), findsOneWidget);
+      expect(
+        tester
+            .widget<TransactionEditorScreen>(
+              find.byType(TransactionEditorScreen),
+            )
+            .initialType,
+        TransactionType.income,
+      );
       expect(find.byType(AppNavigationBar), findsNothing);
       await tester.tap(find.byTooltip('إغلاق'));
       await tester.pumpAndSettle();
       expect(find.byType(AppNavigationBar), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('history-filters')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('مسح الكل'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مسح الكل'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('عرض النتائج'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-row-tx_1')), findsOneWidget);
 
       // 3. الانتقال إلى تبويب التقارير
       await tester.tap(find.text('التقارير'));
@@ -271,6 +327,41 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('أموالي والحسابات'), findsOneWidget);
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AccountsScreen)),
+      );
+      await tester.runAsync(
+        () => container.read(savingsCirclesProvider.future),
+      );
+      for (final section in MoneySection.values) {
+        final button = find.byKey(ValueKey('money-${section.name}'));
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button.hitTestable());
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, section.location);
+        expect(find.byType(AppNavigationBar), findsNothing);
+        expect(find.text(section.title), findsWidgets);
+        if (section == MoneySection.accounts) {
+          await tester.tap(find.byKey(const ValueKey('add-account-fab')));
+          await tester.pumpAndSettle();
+          expect(find.byType(AccountEditorSheet), findsOneWidget);
+          await tester.tap(find.byTooltip('إغلاق').first);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, RouteNames.accounts);
+      }
+      await tester.ensureVisible(find.text('إدارة التصنيفات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إدارة التصنيفات').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.byType(CategoriesScreen), findsOneWidget);
+      expect(find.text('أساسي'), findsWidgets);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('الرئيسية'));
       await tester.pumpAndSettle();
@@ -283,12 +374,9 @@ void main() {
       );
       final metricAmount = find.textContaining(amount.split(' ').first).first;
       await tester.scrollUntilVisible(metricAmount, 140);
-      final list = find.byType(ListView).first;
-      final balanceAction = find.text('مراجعة الحسابات');
-      await tester.drag(list, const Offset(0, 1000));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(balanceAction);
-      await tester.tap(balanceAction);
+      expect(find.text('مراجعة الحسابات'), findsNothing);
+      expect(find.text('الرصيد غير محدد'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('أموالي'));
       await tester.pumpAndSettle();
       expect(find.text('أموالي والحسابات'), findsOneWidget);
       {

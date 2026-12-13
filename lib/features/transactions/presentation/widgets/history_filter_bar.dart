@@ -15,7 +15,7 @@ import '../../domain/financial_transaction.dart';
 import 'history_dates.dart';
 import 'history_filter.dart';
 
-/// صف الفلاتر الأفقي: النوع · الفترة · التصنيف · الحساب · المصدر.
+/// الفلاتر الفورية داخل ورقة واحدة دون تمرير أفقي.
 class HistoryFilterBar extends ConsumerWidget {
   const HistoryFilterBar({super.key, required this.model});
 
@@ -52,82 +52,106 @@ class HistoryFilterBar extends ConsumerWidget {
       ('تحويل', TransactionType.transfer),
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s16),
-      child: Row(
-        children: [
-          for (final (label, type) in typeChips) ...[
-            HistoryChip(
-              key: ValueKey('history-type-${type?.code ?? 'all'}'),
-              label: label,
-              selected: filter.type == type,
-              onTap: () => notifier.setType(type),
+    return Flexible(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('نوع الحركة', style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.s8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, type) in typeChips)
+                  HistoryChip(
+                    key: ValueKey('history-type-${type?.code ?? 'all'}'),
+                    label: label,
+                    selected: filter.type == type,
+                    onTap: () => notifier.setType(type),
+                  ),
+              ],
             ),
-            const SizedBox(width: AppSpacing.s6),
-          ],
-          Container(
-            width: 1,
-            height: 22,
-            margin: const EdgeInsets.symmetric(horizontal: AppSpacing.s4),
-            color: theme.colorScheme.outlineVariant,
-          ),
-          const SizedBox(width: AppSpacing.s6),
-          HistoryChip(
-            key: const ValueKey('history-period'),
-            label: periodLabel(),
-            icon: Icons.calendar_month_rounded,
-            selected: filter.period != HistoryPeriod.thisMonth,
-            dropdown: true,
-            onTap: () => _pickPeriod(context, ref),
-            onClear: notifier.resetPeriod,
-          ),
-          const SizedBox(width: AppSpacing.s6),
-          HistoryChip(
-            key: const ValueKey('history-category'),
-            label: categoryLabel(),
-            icon: Icons.category_rounded,
-            selected: filter.categoryIds.isNotEmpty,
-            dropdown: true,
-            onTap: () => _pickCategories(context, ref),
-            onClear: () => notifier.setCategories(const {}),
-          ),
-          const SizedBox(width: AppSpacing.s6),
-          HistoryChip(
-            key: const ValueKey('history-account'),
-            label: model.accounts[filter.accountId]?.name ?? 'الحساب',
-            icon: Icons.account_balance_wallet_rounded,
-            selected: filter.accountId != null,
-            dropdown: true,
-            onTap: () => _pickAccount(context, ref),
-            onClear: () => notifier.setAccount(null),
-          ),
-          const SizedBox(width: AppSpacing.s6),
-          HistoryChip(
-            key: const ValueKey('history-source'),
-            label: switch (filter.source) {
-              null => 'المصدر',
-              TransactionSource.voice => 'صوتي',
-              TransactionSource.manual => 'يدوي',
-            },
-            icon: filter.source == TransactionSource.manual
-                ? Icons.edit_note_rounded
-                : Icons.mic_none_rounded,
-            selected: filter.source != null,
-            dropdown: true,
-            onTap: () => _pickSource(context, ref),
-            onClear: () => notifier.setSource(null),
-          ),
-          if (filter.isCustomized) ...[
-            const SizedBox(width: AppSpacing.s6),
-            TextButton.icon(
-              onPressed: notifier.reset,
-              icon: const Icon(Icons.filter_alt_off_rounded, size: 16),
-              label: const Text('مسح الكل'),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            const SizedBox(height: AppSpacing.s16),
+            Text('خيارات التصفية', style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.s8),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final singleColumn =
+                    constraints.maxWidth < 272 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 19;
+                final width = singleColumn
+                    ? constraints.maxWidth
+                    : (constraints.maxWidth - 8) / 2;
+                final options = [
+                  HistoryChip(
+                    key: const ValueKey('history-period'),
+                    label: periodLabel(),
+                    icon: Icons.calendar_month_rounded,
+                    selected: filter.period != HistoryPeriod.thisMonth,
+                    dropdown: true,
+                    onTap: () => _pickPeriod(context, ref),
+                    onClear: notifier.resetPeriod,
+                  ),
+                  HistoryChip(
+                    key: const ValueKey('history-category'),
+                    label: categoryLabel(),
+                    icon: Icons.category_rounded,
+                    selected: filter.categoryIds.isNotEmpty,
+                    dropdown: true,
+                    onTap: () => _pickCategories(context, ref),
+                    onClear: () => notifier.setCategories(const {}),
+                  ),
+                  HistoryChip(
+                    key: const ValueKey('history-account'),
+                    label: model.accounts[filter.accountId]?.name ?? 'الحساب',
+                    icon: Icons.account_balance_wallet_rounded,
+                    selected: filter.accountId != null,
+                    dropdown: true,
+                    onTap: () => _pickAccount(context, ref),
+                    onClear: () => notifier.setAccount(null),
+                  ),
+                  HistoryChip(
+                    key: const ValueKey('history-source'),
+                    label: switch (filter.source) {
+                      null => 'المصدر',
+                      TransactionSource.voice => 'صوتي',
+                      TransactionSource.manual => 'يدوي',
+                    },
+                    icon: filter.source == TransactionSource.manual
+                        ? Icons.edit_note_rounded
+                        : Icons.mic_none_rounded,
+                    selected: filter.source != null,
+                    dropdown: true,
+                    onTap: () => _pickSource(context, ref),
+                    onClear: () => notifier.setSource(null),
+                  ),
+                ];
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final option in options)
+                      SizedBox(width: width, child: option),
+                  ],
+                );
+              },
             ),
+            const SizedBox(height: AppSpacing.s20),
+            AppButton.filled(
+              isFullWidth: true,
+              label: 'عرض النتائج',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            if (filter.isCustomized)
+              TextButton.icon(
+                onPressed: notifier.reset,
+                icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                label: const Text('مسح الكل'),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -166,7 +190,9 @@ class HistoryFilterBar extends ConsumerWidget {
       helpText: 'اختر الفترة',
       saveText: 'تطبيق',
     );
-    if (range != null) notifier.setPeriod(HistoryPeriod.custom, range: range);
+    if (range != null && context.mounted) {
+      notifier.setPeriod(HistoryPeriod.custom, range: range);
+    }
   }
 
   Future<void> _pickAccount(BuildContext context, WidgetRef ref) async {
@@ -197,7 +223,7 @@ class HistoryFilterBar extends ConsumerWidget {
         selected: current ?? '',
       ),
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
     ref
         .read(historyFilterProvider.notifier)
         .setAccount(picked.isEmpty ? null : picked);
@@ -221,7 +247,7 @@ class HistoryFilterBar extends ConsumerWidget {
         selected: current?.code ?? '',
       ),
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
     ref
         .read(historyFilterProvider.notifier)
         .setSource(picked.isEmpty ? null : TransactionSource.fromCode(picked));
@@ -235,7 +261,7 @@ class HistoryFilterBar extends ConsumerWidget {
       subtitle: 'اختر تصنيفاً أو أكثر',
       child: _CategoryMultiSelect(model: model, initial: current),
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
     ref.read(historyFilterProvider.notifier).setCategories(picked);
   }
 }
@@ -272,7 +298,7 @@ class HistoryChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.fast),
         curve: AppMotion.curveDefault,
-        height: 36,
+        constraints: const BoxConstraints(minHeight: 48),
         decoration: BoxDecoration(
           color: selected ? scheme.primary : scheme.surface,
           borderRadius: AppRadius.brPill,
@@ -297,8 +323,8 @@ class HistoryChip extends StatelessWidget {
                     Icon(icon, size: 16, color: fg),
                     const SizedBox(width: AppSpacing.s4),
                   ],
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 180),
+                  Flexible(
+                    fit: dropdown ? FlexFit.tight : FlexFit.loose,
                     child: Text(
                       label,
                       maxLines: 1,
@@ -551,11 +577,15 @@ class _CategoryMultiSelectState extends State<_CategoryMultiSelect> {
                 circle: true,
               ),
               const SizedBox(width: AppSpacing.s6),
-              Text(
-                c.name,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: selected ? color : null,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              Flexible(
+                child: Text(
+                  c.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: selected ? color : null,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
               ),
             ],

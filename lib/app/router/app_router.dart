@@ -149,6 +149,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: RouteNames.accounts,
                 builder: (context, state) => const AccountsScreen(),
+                routes: [
+                  for (final section in MoneySection.values)
+                    GoRoute(
+                      path: section.path,
+                      parentNavigatorKey: _rootNavigatorKey,
+                      builder: (context, state) =>
+                          AccountsScreen(section: section),
+                    ),
+                ],
               ),
             ],
           ),

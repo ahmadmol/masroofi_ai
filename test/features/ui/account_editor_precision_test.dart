@@ -70,8 +70,11 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'اسم تجريبي جديد');
       final save = find.text('حفظ التعديلات');
       await tester.ensureVisible(save);
-      await tester.tap(save);
-      await tester.tap(save);
+      await tester.pumpAndSettle();
+      final position = tester.getCenter(save.hitTestable());
+      await tester.tapAt(position);
+      // The first tap starts closing the sheet. Repeat at the same coordinates.
+      await tester.tapAt(position);
       await tester.pumpAndSettle();
       expect(repository.renamedTo, 'اسم تجريبي جديد');
       expect(repository.renameKeys.single, startsWith('form:acc_rename:'));

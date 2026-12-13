@@ -7,6 +7,7 @@ import 'package:masroofi_ai/core/money/currency_era.dart';
 import 'package:masroofi_ai/core/money/money_amount.dart';
 import 'package:masroofi_ai/core/money/money_formatter.dart';
 import 'package:masroofi_ai/features/accounts/domain/financial_account.dart';
+import 'package:masroofi_ai/features/accounts/presentation/accounts_screen.dart';
 import 'package:masroofi_ai/features/categories/domain/category.dart';
 import 'package:masroofi_ai/features/reports/presentation/reports_screen.dart';
 import 'package:masroofi_ai/features/settings/domain/app_settings.dart';
@@ -54,11 +55,13 @@ FinancialTransaction _tx(
   String? categoryId,
   String accountId = 'cash',
   String? toAccountId,
+  CurrencyEra era = CurrencyEra.newEra,
 }) => FinancialTransaction(
   id: id,
   revision: 1,
   type: type,
   amountNewSypQirsh: qirsh,
+  enteredCurrencyEra: era,
   accountId: accountId,
   toAccountId: toAccountId,
   categoryId: categoryId,
@@ -81,6 +84,15 @@ LedgerReadModel _model({
         createdAtUtc: created,
         isPrimary: true,
       ),
+      if (transactions.values.any((tx) => tx.accountId == 'usd'))
+        'usd': FinancialAccount(
+          id: 'usd',
+          name: 'صندوق الدولار',
+          type: AccountType.cash,
+          currencyCode: 'USD',
+          openingBalanceQirsh: 30000,
+          createdAtUtc: created,
+        ),
       'bank': FinancialAccount(
         id: 'bank',
         name: 'حساب بنكي',
@@ -176,6 +188,64 @@ void main() {
       });
     }
 
+    for (final masked in [true, false]) {
+      testWidgets(
+        'two currencies stay separate and respect masking ($masked)',
+        (tester) async {
+          final ledger = _model(
+            transactions: {
+              'syp': _tx('syp', _now, 24000),
+              'usd': _tx(
+                'usd',
+                _now,
+                1325,
+                accountId: 'usd',
+                era: CurrencyEra.usd,
+              ),
+            },
+          );
+          expect(cashOnHandQirsh(ledger), 500000 - 24000);
+          await _pump(
+            tester,
+            ledger,
+            settings: () => _MockSettingsNotifier(masked: masked),
+          );
+          expect(find.byKey(const ValueKey('report-SYP')), findsOneWidget);
+          expect(find.byKey(const ValueKey('report-USD')), findsOneWidget);
+          for (final key in ['report-USD', 'report-SYP']) {
+            await tester.tap(find.byKey(ValueKey(key)));
+            await tester.pumpAndSettle();
+            for (final (code, amount, other) in [
+              ('SYP', '240', '13.25'),
+              ('USD', '13.25', '240'),
+            ]) {
+              final row = find.byKey(ValueKey('report-$code'));
+              expect(
+                find.descendant(of: row, matching: find.text(amount)),
+                masked ? findsNothing : findsOneWidget,
+              );
+              expect(
+                find.descendant(of: row, matching: find.text(other)),
+                findsNothing,
+              );
+              expect(
+                find.descendant(of: row, matching: find.text('253.25')),
+                findsNothing,
+              );
+            }
+            expect(
+              find.text(
+                key == 'report-USD'
+                    ? 'تفاصيل الدولار'
+                    : 'تفاصيل الليرة السورية',
+              ),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
     testWidgets('empty ledger shows a friendly empty state', (tester) async {
       await _pump(tester, _model());
       expect(find.text('التقارير المالية'), findsOneWidget);
@@ -270,11 +340,13 @@ void main() {
 
       // يوم بلا حركات لا يفتح شيئاً.
       await tester.ensureVisible(find.text('10'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('10'));
       await tester.pumpAndSettle();
       expect(find.byType(DayDetailsScreen), findsNothing);
 
       await tester.ensureVisible(find.text('16'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('16'));
       await tester.pumpAndSettle();
       expect(find.byType(DayDetailsScreen), findsOneWidget);

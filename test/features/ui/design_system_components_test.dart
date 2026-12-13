@@ -68,7 +68,10 @@ void main() {
                   amount: MoneyAmount.fromNewSyp(1250),
                   era: CurrencyEra.newEra,
                 ),
-                const AppBalanceCard(preferredCurrencyEra: CurrencyEra.newEra),
+                const AppBalanceCard(
+                  todayExpenseQirsh: 0,
+                  preferredCurrencyEra: CurrencyEra.newEra,
+                ),
                 FinanceMetricCard(
                   title: 'المصروف التجريبي',
                   iconData: Icons.wallet,

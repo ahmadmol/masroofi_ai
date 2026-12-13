@@ -262,10 +262,11 @@ class HeroPatternPainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: center, radius: size.height));
     canvas.drawCircle(center, size.height, halo);
 
+    if (gold == null) return;
     // نجمة ثمانية صغيرة ذهبية.
     final starCenter = Offset(size.width * 0.9, size.height * 0.18);
     final star = Paint()
-      ..color = (gold ?? color).withValues(alpha: 0.55)
+      ..color = gold!.withValues(alpha: 0.55)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
     const r = 9.0;

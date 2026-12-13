@@ -163,7 +163,13 @@ class _TabLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: [Icon(icon, size: 16), const SizedBox(width: 6), Text(text)],
+      children: [
+        Icon(icon, size: 16),
+        const SizedBox(width: 6),
+        Flexible(
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(text)),
+        ),
+      ],
     );
   }
 }
@@ -185,7 +191,9 @@ class _CategoryGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final f = context.finance;
-    final isExpense = kind == CategoryKind.expense;
+    final scaler = MediaQuery.textScalerOf(context);
+    // Reserve two lines for names and a line for the built-in badge.
+    final tileHeight = 90 + 3 * scaler.scale(14) + 1.6 * scaler.scale(11);
 
     return CustomScrollView(
       key: PageStorageKey('categories-${kind.code}'),
@@ -199,9 +207,7 @@ class _CategoryGrid extends StatelessWidget {
           ),
           sliver: SliverToBoxAdapter(
             child: Text(
-              isExpense
-                  ? 'تسوّق، سكن، صحة، مواصلات… رتّب مصاريفك على كيفك. اضغط على أي تصنيف لتعدّله أو تأرشفه.'
-                  : 'راتب، شغل حر، مكافآت… من وين بتجيك المصاري. اضغط على أي تصنيف لتعدّله أو تأرشفه.',
+              'اضغط على التصنيف لتعديله أو أرشفته.',
               style: theme.textTheme.bodySmall?.copyWith(color: f.textMuted),
             ),
           ),
@@ -228,11 +234,11 @@ class _CategoryGrid extends StatelessWidget {
               MoneyHubTabScroll.bottomInset,
             ),
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 140,
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: scaler.scale(14) > 18 ? 220 : 152,
                 mainAxisSpacing: AppSpacing.s10,
                 crossAxisSpacing: AppSpacing.s10,
-                childAspectRatio: 0.92,
+                mainAxisExtent: tileHeight,
               ),
               delegate: SliverChildBuilderDelegate((context, i) {
                 if (i == categories.length) {
@@ -279,18 +285,23 @@ class _CategoryTile extends StatelessWidget {
             size: 48,
           ),
           const SizedBox(height: AppSpacing.s8),
-          Text(
-            category.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              category.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           if (category.isBuiltIn) ...[
             const SizedBox(height: 4),
-            const AppStatusBadge(label: 'أساسي', dense: true),
+            const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AppStatusBadge(label: 'أساسي', dense: true),
+            ),
           ],
         ],
       ),

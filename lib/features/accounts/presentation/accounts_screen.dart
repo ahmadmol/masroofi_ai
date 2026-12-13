@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../app/router/route_names.dart';
+import '../../../core/security/dashboard_visibility.dart';
 import '../../../core/design_system/components/app_buttons.dart';
 import '../../../core/design_system/components/app_card.dart';
 import '../../../core/design_system/components/app_empty_state.dart';
@@ -18,8 +20,6 @@ import '../../../core/errors/failure_messages.dart';
 import '../../../core/ledger/ledger_projection.dart';
 import '../../../core/ledger/ledger_read_model_provider.dart';
 import '../../../core/money/currency_era.dart';
-import '../../../core/money/money_amount.dart';
-import '../../../core/money/money_formatter.dart';
 import '../../budgets/presentation/budgets_and_obligations_tab_view.dart';
 import '../../categories/domain/category.dart';
 import '../../categories/presentation/categories_screen.dart';
@@ -34,37 +34,55 @@ import '../domain/financial_account.dart';
 import 'account_editor_sheet.dart';
 import 'money_hub_widgets.dart';
 
-/// شاشة «أموالي»: صافي الثروة + الحسابات + الديون والسلف + الميزانيات + الجمعيات.
-class AccountsScreen extends ConsumerWidget {
-  const AccountsScreen({super.key});
+enum MoneySection {
+  accounts('الحسابات', 'wallets'),
+  debts('الديون والسلف', 'debts'),
+  budgets('الميزانيات', 'budgets'),
+  circles('الجمعيات', 'circles');
 
-  static const _tabs = ['الحسابات', 'الديون والسلف', 'الميزانيات', 'الجمعيات'];
+  const MoneySection(this.title, this.path);
+  final String title;
+  final String path;
+  String get location => '${RouteNames.accounts}/$path';
+}
+
+class AccountsScreen extends ConsumerWidget {
+  const AccountsScreen({super.key, this.section});
+
+  final MoneySection? section;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsControllerProvider);
     final ledgerAsync = ref.watch(ledgerReadModelProvider);
+    final canAdd = section == null || section == MoneySection.accounts;
 
-    return DefaultTabController(
-      length: _tabs.length,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('أموالي والحسابات'),
-          actions: [
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(section?.title ?? 'أموالي والحسابات'),
+        actions: [
+          if (section == null)
             IconButton(
-              onPressed: () => AccountEditorSheet.show(context),
-              icon: const Icon(Icons.add_card_rounded),
-              tooltip: 'إضافة حساب جديد',
-            ),
-            IconButton(
-              onPressed: () => context.push('/settings'),
+              onPressed: () => context.push(RouteNames.settings),
               icon: const Icon(Icons.settings_outlined),
               tooltip: 'الإعدادات',
             ),
-            const SizedBox(width: AppSpacing.s8),
-          ],
-        ),
-        body: settingsAsync.when(
+          const SizedBox(width: AppSpacing.s8),
+        ],
+      ),
+      floatingActionButton:
+          canAdd && settingsAsync.hasValue && ledgerAsync.hasValue
+          ? FloatingActionButton.extended(
+              key: const ValueKey('add-account-fab'),
+              heroTag: null,
+              onPressed: () => AccountEditorSheet.show(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('إضافة حساب'),
+            )
+          : null,
+      body: SafeArea(
+        top: false,
+        child: settingsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (err, _) => AppErrorState.readFailure(
             error: err,
@@ -76,7 +94,29 @@ class AccountsScreen extends ConsumerWidget {
               error: err,
               onRetry: () => ref.invalidate(ledgerReadModelProvider),
             ),
-            data: (model) => _MoneyHubBody(settings: settings, model: model),
+            data: (model) {
+              final masked = settings.maskAmountsOnDashboard;
+              final era = settings.preferredCurrencyEra == CurrencyEra.oldEra
+                  ? CurrencyEra.oldEra
+                  : CurrencyEra.newEra;
+              return switch (section) {
+                null => _MoneyHubBody(settings: settings, model: model),
+                MoneySection.accounts => _AccountsTab(
+                  model: model,
+                  masked: masked,
+                  era: era,
+                ),
+                MoneySection.debts => DebtsTabView(masked: masked, era: era),
+                MoneySection.budgets => BudgetsAndObligationsTabView(
+                  masked: masked,
+                  era: era,
+                ),
+                MoneySection.circles => SavingsCirclesTabView(
+                  masked: masked,
+                  era: era,
+                ),
+              };
+            },
           ),
         ),
       ),
@@ -93,70 +133,32 @@ class _MoneyHubBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final masked = settings.maskAmountsOnDashboard;
-    final era = settings.preferredCurrencyEra;
-    final controller = DefaultTabController.of(context);
-
-    return NestedScrollView(
-      headerSliverBuilder: (context, _) => [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.s16,
-              AppSpacing.s8,
-              AppSpacing.s16,
-              AppSpacing.s4,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FadeSlideIn(
-                  child: _NetWorthHero(
-                    model: model,
-                    masked: masked,
-                    era: era,
-                    onToggleMask: () => ref
-                        .read(settingsControllerProvider.notifier)
-                        .updateMaskAmountsOnDashboard(!masked),
-                    onReviewAccounts: () => controller.animateTo(0),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s12),
-                FadeSlideIn(
-                  index: 1,
-                  child: _ShortcutRow(
-                    model: model,
-                    onSelect: controller.animateTo,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s10),
-                FadeSlideIn(index: 2, child: _CategoriesEntry(model: model)),
-              ],
-            ),
-          ),
-        ),
-        SliverOverlapAbsorber(
-          handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-          sliver: SliverPersistentHeader(
-            pinned: true,
-            delegate: _PillTabBarDelegate(
-              tabs: AccountsScreen._tabs,
-              background: Theme.of(context).scaffoldBackgroundColor,
-            ),
-          ),
-        ),
-      ],
-      body: TabBarView(
-        children: [
-          _AccountsTab(model: model, masked: masked, era: era),
-          DebtsTabView(inNestedScroll: true, masked: masked, era: era),
-          BudgetsAndObligationsTabView(
-            inNestedScroll: true,
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      children: [
+        FadeSlideIn(
+          child: _NetWorthHero(
+            model: model,
             masked: masked,
-            era: era,
+            era: settings.preferredCurrencyEra == CurrencyEra.oldEra
+                ? CurrencyEra.oldEra
+                : CurrencyEra.newEra,
+            onToggleMask: () async {
+              if (masked && !await verifyDashboardFingerprint(context)) return;
+              if (!context.mounted) return;
+              await ref
+                  .read(settingsControllerProvider.notifier)
+                  .updateMaskAmountsOnDashboard(!masked);
+            },
+            onReviewAccounts: () =>
+                context.push(MoneySection.accounts.location),
           ),
-          SavingsCirclesTabView(inNestedScroll: true, masked: masked, era: era),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpacing.s16),
+        FadeSlideIn(index: 1, child: _MoneySections(model: model)),
+        const SizedBox(height: AppSpacing.s12),
+        FadeSlideIn(index: 2, child: _CategoriesEntry(model: model)),
+      ],
     );
   }
 }
@@ -165,11 +167,13 @@ class _MoneyHubBody extends ConsumerWidget {
 // البطاقة البطلة: صافي الثروة والنقد بين يديك
 // -----------------------------------------------------------------------------
 
-/// النقد بين يديك = مجموع أرصدة الحسابات النقدية النشطة (null إن كان أحدها غير محدد).
+/// النقد بين يديك = مجموع أرصدة الحسابات النقدية النشطة بالليرة (null إن كان أحدها غير محدد).
 int? cashOnHandQirsh(LedgerReadModel model) {
   var sum = 0;
   for (final account in model.activeAccounts) {
-    if (account.type != AccountType.cash) continue;
+    if (account.type != AccountType.cash || account.currencyCode != 'SYP') {
+      continue;
+    }
     final balance = model.getAccountBalanceQirsh(account.id);
     if (balance == null) return null;
     sum += balance;
@@ -201,7 +205,7 @@ class _NetWorthHero extends StatelessWidget {
     final netWorth = model.getTotalNetWealthQirsh();
     final cash = cashOnHandQirsh(model);
     final hasCashAccount = model.activeAccounts.any(
-      (a) => a.type == AccountType.cash,
+      (a) => a.type == AccountType.cash && a.currencyCode == 'SYP',
     );
     final receivables = model.getTotalReceivablesRemainingQirsh();
     final payables = model.getTotalPayablesRemainingQirsh();
@@ -216,7 +220,7 @@ class _NetWorthHero extends StatelessWidget {
       child: ClipRRect(
         borderRadius: AppRadius.br28,
         child: CustomPaint(
-          painter: const HeroPatternPainter(gold: AppColors.goldLight),
+          painter: const HeroPatternPainter(),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
             child: Column(
@@ -235,7 +239,7 @@ class _NetWorthHero extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'صافي ثروتك',
+                        'صافي ثروتك بالليرة',
                         style: AppTypography.eyebrow.copyWith(
                           color: AppColors.goldLight,
                         ),
@@ -268,7 +272,7 @@ class _NetWorthHero extends StatelessWidget {
                 const SizedBox(height: AppSpacing.s6),
                 if (netWorth == null)
                   Text(
-                    'غير مكتمل بعد',
+                    'أكمل أرصدة البداية',
                     style: theme.textTheme.headlineSmall?.copyWith(
                       color: _onHero,
                       fontWeight: FontWeight.w700,
@@ -288,7 +292,7 @@ class _NetWorthHero extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   netWorth == null
-                      ? 'في حسابات بدون رصيد افتتاحي، حدّدها لتكتمل الصورة.'
+                      ? 'أدخل الرصيد الافتتاحي لكل حساب بالليرة لعرض الصافي.'
                       : 'أرصدتك + اللي إلك عند الناس − اللي عليك',
                   style: theme.textTheme.bodySmall?.copyWith(color: muted),
                 ),
@@ -303,7 +307,7 @@ class _NetWorthHero extends StatelessWidget {
                       ),
                       onPressed: onReviewAccounts,
                       icon: const Icon(Icons.tune_rounded, size: 18),
-                      label: const Text('مراجعة الحسابات'),
+                      label: const Text('عرض الحسابات'),
                     ),
                   ),
                 const SizedBox(height: AppSpacing.s16),
@@ -322,7 +326,7 @@ class _NetWorthHero extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _HeroStat(
-                            label: 'النقد بين يديك',
+                            label: 'النقد',
                             icon: Icons.payments_rounded,
                             accent: AppColors.goldLight,
                             qirsh: cash,
@@ -334,7 +338,7 @@ class _NetWorthHero extends StatelessWidget {
                         _divider(),
                         Expanded(
                           child: _HeroStat(
-                            label: 'لي عند الناس',
+                            label: 'لي',
                             icon: Icons.south_west_rounded,
                             accent: AppColors.mint,
                             qirsh: receivables,
@@ -345,7 +349,7 @@ class _NetWorthHero extends StatelessWidget {
                         _divider(),
                         Expanded(
                           child: _HeroStat(
-                            label: 'عليّ للناس',
+                            label: 'عليّ',
                             icon: Icons.north_east_rounded,
                             accent: AppColors.darkExpense,
                             qirsh: payables,
@@ -445,11 +449,10 @@ class _HeroStat extends StatelessWidget {
 // اختصارات الأقسام + إدارة التصنيفات
 // -----------------------------------------------------------------------------
 
-class _ShortcutRow extends StatelessWidget {
-  const _ShortcutRow({required this.model, required this.onSelect});
+class _MoneySections extends StatelessWidget {
+  const _MoneySections({required this.model});
 
   final LedgerReadModel model;
-  final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -471,11 +474,10 @@ class _ShortcutRow extends StatelessWidget {
           0;
     }
 
-    final items = [
-      (
+    final themeData = <MoneySection, (IconData, Color, String)>{
+      MoneySection.accounts: (
         Icons.account_balance_wallet_rounded,
         theme.colorScheme.primary,
-        'الحسابات',
         accounts == 0
             ? 'أضف حساباً'
             : arabicCount(
@@ -486,68 +488,75 @@ class _ShortcutRow extends StatelessWidget {
                 many: 'حساباً',
               ),
       ),
-      (
+      MoneySection.debts: (
         Icons.handshake_rounded,
         f.transfer,
-        'الديون والسلف',
-        openDebts == 0 ? 'ولا دين' : '$openDebts مفتوحة',
+        openDebts == 0 ? 'لا ديون مفتوحة' : '$openDebts مفتوحة',
       ),
-      (
+      MoneySection.budgets: (
         Icons.donut_large_rounded,
         f.warning,
-        'الميزانيات',
-        limit == 0 ? 'غير محددة' : '${(spent * 100 / limit).round()}% مصروف',
+        limit == 0 ? 'حدّد ميزانية' : '${(spent * 100 / limit).round()}% مصروف',
       ),
-      (Icons.groups_rounded, f.gold, 'الجمعيات', 'ادخار بالدور'),
-    ];
+      MoneySection.circles: (Icons.groups_rounded, f.gold, 'ادخار بالدور'),
+    };
 
-    return Row(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.s8),
-          Expanded(
-            child: AppCard(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: AppSpacing.s10,
-              ),
-              borderRadius: AppRadius.br16,
-              onTap: () => onSelect(i),
-              child: Column(
-                children: [
-                  AppIconTile(
-                    icon: items[i].$1,
-                    color: items[i].$2,
-                    size: 38,
-                    iconSize: 20,
-                  ),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      items[i].$3,
-                      maxLines: 1,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 720
+            ? 4
+            : constraints.maxWidth < 276 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 19
+            ? 1
+            : 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final section in MoneySection.values)
+              SizedBox(
+                width: (constraints.maxWidth - (columns - 1) * 10) / columns,
+                child: AppCard(
+                  key: ValueKey('money-${section.name}'),
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => context.push(section.location),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          AppIconTile(
+                            icon: themeData[section]!.$1,
+                            color: themeData[section]!.$2,
+                            size: 36,
+                            iconSize: 20,
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 14,
+                            color: f.textFaint,
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      items[i].$4,
-                      maxLines: 1,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: f.textMuted,
+                      const SizedBox(height: 8),
+                      Text(
+                        section.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
+                      Text(
+                        themeData[section]!.$3,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -597,7 +606,7 @@ class _CategoriesEntry extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.chevron_right_rounded, color: f.textFaint),
+          Icon(Icons.arrow_forward_ios_rounded, size: 16, color: f.textFaint),
         ],
       ),
     );
@@ -605,79 +614,6 @@ class _CategoriesEntry extends StatelessWidget {
 }
 
 // -----------------------------------------------------------------------------
-// شريط التبويبات الكبسولي المثبّت
-// -----------------------------------------------------------------------------
-
-class _PillTabBarDelegate extends SliverPersistentHeaderDelegate {
-  const _PillTabBarDelegate({required this.tabs, required this.background});
-
-  final List<String> tabs;
-  final Color background;
-
-  static const double _height = 60;
-
-  @override
-  double get minExtent => _height;
-
-  @override
-  double get maxExtent => _height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
-    final theme = Theme.of(context);
-    final f = context.finance;
-    return ColoredBox(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.s16,
-          AppSpacing.s8,
-          AppSpacing.s16,
-          AppSpacing.s8,
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainer,
-            borderRadius: AppRadius.brPill,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          child: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            dividerHeight: 0,
-            indicatorSize: TabBarIndicatorSize.tab,
-            splashBorderRadius: AppRadius.brPill,
-            indicator: BoxDecoration(
-              color: theme.colorScheme.surface,
-              borderRadius: AppRadius.brPill,
-              boxShadow: f.cardShadow,
-            ),
-            labelColor: theme.colorScheme.primary,
-            unselectedLabelColor: f.textMuted,
-            labelStyle: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-            unselectedLabelStyle: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-            tabs: [for (final t in tabs) Tab(height: 34, text: t)],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _PillTabBarDelegate old) =>
-      old.background != background || old.tabs != tabs;
-}
-
-// -----------------------------------------------------------------------------
-// تبويب الحسابات
-// -----------------------------------------------------------------------------
-
 class _AccountsTab extends ConsumerWidget {
   const _AccountsTab({
     required this.model,
@@ -699,7 +635,6 @@ class _AccountsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final f = context.finance;
     final active = model.activeAccounts;
     final archived = model.accounts.values.where((a) => a.archived).toList();
@@ -715,14 +650,11 @@ class _AccountsTab extends ConsumerWidget {
     }
 
     final children = <Widget>[
-      AppSectionHeader(
-        title: 'حساباتك',
-        subtitle: active.isEmpty
-            ? 'كاش، محافظ إلكترونية أو غيرها'
-            : 'اضغط على الحساب لتعديله أو أرشفته',
-        actionLabel: active.isEmpty ? null : 'إضافة',
-        onAction: () => AccountEditorSheet.show(context),
-      ),
+      if (active.isNotEmpty)
+        const AppSectionHeader(
+          title: 'حساباتك',
+          subtitle: 'اضغط على الحساب لتعديله أو أرشفته',
+        ),
       if (active.isEmpty)
         AppCard(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.s24),
@@ -731,8 +663,6 @@ class _AccountsTab extends ConsumerWidget {
             title: 'لا توجد حسابات بعد',
             description:
                 'أضف الكاش اللي معك أو محفظتك الإلكترونية لتتبع أموالك بدقة',
-            actionLabel: 'إضافة حساب',
-            onActionPressed: () => AccountEditorSheet.show(context),
           ),
         )
       else
@@ -755,76 +685,23 @@ class _AccountsTab extends ConsumerWidget {
             ),
           ),
       const SizedBox(height: AppSpacing.s8),
-      FadeSlideIn(
-        index: active.length + 1,
-        child: AppCard(
-          backgroundColor: f.surfaceMint,
-          borderColor: theme.colorScheme.primary.withValues(alpha: 0.25),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  AppIconTile(
-                    icon: Icons.add_card_rounded,
-                    color: theme.colorScheme.primary,
-                    size: 40,
-                  ),
-                  const SizedBox(width: AppSpacing.s12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'حساب جديد؟',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'اختر نوعاً جاهزاً أو أضف حساباً على كيفك',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: f.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+      const AppSectionHeader(title: 'إضافة سريعة'),
+      Wrap(
+        spacing: AppSpacing.s8,
+        runSpacing: AppSpacing.s8,
+        children: [
+          for (final p in _presets)
+            ActionChip(
+              avatar: Icon(p.$3, size: 16),
+              label: Text(p.$1),
+              shape: const StadiumBorder(),
+              onPressed: () => AccountEditorSheet.show(
+                context,
+                presetName: p.$1,
+                presetType: p.$2,
               ),
-              const SizedBox(height: AppSpacing.s12),
-              Wrap(
-                spacing: AppSpacing.s8,
-                runSpacing: AppSpacing.s8,
-                children: [
-                  for (final p in _presets)
-                    ActionChip(
-                      avatar: Icon(p.$3, size: 16),
-                      label: Text(p.$1),
-                      shape: const StadiumBorder(),
-                      onPressed: () => AccountEditorSheet.show(
-                        context,
-                        presetName: p.$1,
-                        presetType: p.$2,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.s12),
-              AppButton.filled(
-                isFullWidth: true,
-                height: 48,
-                icon: Icon(
-                  Icons.add_rounded,
-                  size: 20,
-                  color: theme.colorScheme.onPrimary,
-                ),
-                label: 'إضافة حساب',
-                onPressed: () => AccountEditorSheet.show(context),
-              ),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
       if (active.length >= 2) ...[
         const SizedBox(height: AppSpacing.s12),
@@ -875,11 +752,7 @@ class _AccountsTab extends ConsumerWidget {
       ],
     ];
 
-    return MoneyHubTabScroll(
-      inNestedScroll: true,
-      storageKey: 'hub-accounts',
-      children: children,
-    );
+    return MoneyHubTabScroll(storageKey: 'hub-accounts', children: children);
   }
 
   Future<void> _setPrimary(
@@ -965,10 +838,6 @@ class _AccountCard extends StatelessWidget {
       AccountType.wallet => f.transfer,
       AccountType.other => theme.colorScheme.primary,
     };
-    final subtitle = balance == null
-        ? 'صافي الحركة ${masked ? '••••' : MoneyFormatter.format(amount: MoneyAmount.fromQirsh(movement), era: era, showSign: true, abbreviateCurrency: true)}'
-        : account.type.displayName;
-
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.s10),
       onTap: () => AccountEditorSheet.show(context, initialAccount: account),
@@ -987,62 +856,25 @@ class _AccountCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            account.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (account.isPrimary) ...[
-                          const SizedBox(width: 6),
-                          const AppStatusBadge(
-                            label: 'افتراضي',
-                            tone: BadgeTone.gold,
-                            icon: Icons.star_rounded,
-                            dense: true,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
                     Text(
-                      subtitle,
-                      maxLines: 1,
+                      account.name,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: f.textMuted,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (account.name.trim() != account.type.displayName) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        account.type.displayName,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: f.textMuted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.s8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 120),
-                child: balance == null
-                    ? const AppStatusBadge(
-                        label: 'غير محدد',
-                        tone: BadgeTone.warning,
-                        icon: Icons.help_outline_rounded,
-                      )
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: MaskableAmount(
-                          qirsh: balance!,
-                          masked: masked,
-                          era: era,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: balance! < 0 ? f.expense : null,
-                          ),
-                        ),
-                      ),
               ),
               PopupMenuButton<String>(
                 tooltip: 'خيارات الحساب',
@@ -1068,7 +900,51 @@ class _AccountCard extends StatelessWidget {
               ),
             ],
           ),
-          if (share != null) ...[
+          const SizedBox(height: AppSpacing.s8),
+          Wrap(
+            spacing: AppSpacing.s8,
+            runSpacing: AppSpacing.s8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (balance == null)
+                    Text(
+                      'صافي الحركة',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: f.textMuted,
+                      ),
+                    ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MaskableAmount(
+                      qirsh: balance ?? movement,
+                      showSign: balance == null,
+                      masked: masked,
+                      era: era,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: !masked && (balance ?? movement) < 0
+                            ? f.expense
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (account.isPrimary)
+                const AppStatusBadge(
+                  label: 'افتراضي',
+                  tone: BadgeTone.gold,
+                  icon: Icons.star_rounded,
+                  dense: true,
+                ),
+            ],
+          ),
+          if (share != null && !masked) ...[
             const SizedBox(height: AppSpacing.s12),
             Row(
               children: [

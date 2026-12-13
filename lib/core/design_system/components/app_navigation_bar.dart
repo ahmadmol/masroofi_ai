@@ -288,6 +288,7 @@ class _VoiceOrbButtonState extends State<VoiceOrbButton> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       label: 'تسجيل صوتي',
@@ -317,16 +318,16 @@ class _VoiceOrbButtonState extends State<VoiceOrbButton> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: Theme.of(context).scaffoldBackgroundColor,
-              border: Border.all(color: AppColors.mint.withValues(alpha: 0.36)),
+              border: Border.all(color: colors.primary.withValues(alpha: 0.36)),
             ),
-            child: const DecoratedBox(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.mint,
+                color: colors.primary,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.mic_none_rounded,
-                color: AppColors.onMint,
+                color: colors.onPrimary,
                 size: 26,
               ),
             ),

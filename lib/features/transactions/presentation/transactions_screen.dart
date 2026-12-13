@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/design_system/components/app_buttons.dart';
+import '../../../core/design_system/components/app_bottom_sheet.dart';
 import '../../../core/design_system/components/app_empty_state.dart';
 import '../../../core/design_system/components/app_error_state.dart';
 import '../../../core/design_system/components/app_loading_state.dart';
@@ -42,6 +43,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final FocusNode _searchFocus = FocusNode();
   late bool _searching = _searchController.text.isNotEmpty;
 
+  bool _showTotals = false;
+
   /// حركات حُذفت بالسحب وما زال الدفتر لم يعكس حذفها بعد.
   final Set<String> _hidden = {};
 
@@ -77,11 +80,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         bottom: false,
         child: Column(
           children: [
-            _buildHeader(context),
-            if (model != null && hasAny) ...[
-              HistoryFilterBar(model: model),
-              const SizedBox(height: AppSpacing.s8),
-            ],
+            _buildHeader(context, hasAny ? model : null),
             Expanded(
               child: ledgerAsync.when(
                 skipLoadingOnReload: true,
@@ -101,7 +100,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Future<void> _openFilters(LedgerReadModel model) async {
+    await AppBottomSheet.show<void>(
+      context: context,
+      title: 'تصفية السجل',
+      child: HistoryFilterBar(model: model),
+    );
+    if (!mounted) return;
+    final query = ref.read(historyFilterProvider).query;
+    if (_searchController.text != query) _searchController.text = query;
+  }
+
+  Widget _buildHeader(BuildContext context, LedgerReadModel? model) {
+    final filter = ref.watch(historyFilterProvider);
     final theme = Theme.of(context);
     final f = context.finance;
     return Padding(
@@ -184,16 +195,29 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         ),
                       ),
                     ),
+                    if (model != null)
+                      IconButton(
+                        key: const ValueKey('history-filters'),
+                        tooltip: 'تصفية السجل',
+                        onPressed: () => _openFilters(model),
+                        icon: Badge(
+                          isLabelVisible: filter.isCustomized,
+                          child: const Icon(Icons.tune_rounded),
+                        ),
+                      ),
                     IconButton(
                       tooltip: 'بحث',
                       onPressed: _openSearch,
                       icon: const Icon(Icons.search_rounded),
                     ),
                     const SizedBox(width: AppSpacing.s4),
-                    IconButton.filledTonal(
+                    IconButton.filled(
                       key: const ValueKey('history-add'),
                       tooltip: 'إضافة حركة مالية',
-                      onPressed: () => TransactionEditorScreen.show(context),
+                      onPressed: () => TransactionEditorScreen.show(
+                        context,
+                        initialType: filter.type ?? TransactionType.expense,
+                      ),
                       icon: const Icon(Icons.add_rounded),
                     ),
                   ],
@@ -238,7 +262,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Widget _buildHistory(BuildContext context, LedgerReadModel model) {
     final filter = ref.watch(historyFilterProvider);
     final settings = ref.watch(settingsControllerProvider).asData?.value;
-    final masked = settings?.maskAmountsOnDashboard ?? false;
+    final masked = settings?.maskAmountsOnDashboard ?? true;
 
     // الدفتر لحق بالحذف: لم نعد بحاجة لإخفاء هذه الحركات محلياً.
     _hidden.removeWhere((id) => model.transactions[id]?.isDeleted ?? true);
@@ -252,8 +276,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
 
     final entries = <_Entry>[
-      const _SummaryEntry(CurrencyEra.newEra),
-      if (result.usdIncome != 0 || result.usdExpense != 0)
+      const _OverviewEntry(),
+      if (_showTotals) const _SummaryEntry(CurrencyEra.newEra),
+      if (_showTotals && (result.usdIncome != 0 || result.usdExpense != 0))
         const _SummaryEntry(CurrencyEra.usd),
     ];
     if (result.transactions.isEmpty) {
@@ -268,12 +293,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         days.last.$2.add(tx);
       }
       for (final (day, txs) in days) {
-        final nets = <String, int>{};
-        for (final tx in txs) {
-          if (tx.isTransfer) continue;
-          nets[tx.currencyCode] =
-              (nets[tx.currencyCode] ?? 0) +
-              (tx.isIncome ? tx.amountNewSypQirsh : -tx.amountNewSypQirsh);
+        final nets = _showTotals ? <String, int>{} : const <String, int>{};
+        if (_showTotals) {
+          for (final tx in txs) {
+            if (tx.isTransfer) continue;
+            nets[tx.currencyCode] =
+                (nets[tx.currencyCode] ?? 0) +
+                (tx.isIncome ? tx.amountNewSypQirsh : -tx.amountNewSypQirsh);
+          }
         }
         entries
           ..add(_DayEntry(day, txs.length, nets))
@@ -281,8 +308,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       }
     }
 
-    final caption =
-        '${_periodCaption(filter)} · ${result.transactions.length} حركة';
+    final caption = [
+      _periodCaption(filter),
+      if (filter.type != null) filter.type!.displayName,
+      '${result.transactions.length} حركة',
+    ].join(' · ');
 
     return ListView.builder(
       key: const PageStorageKey('history-list'),
@@ -296,8 +326,52 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       itemBuilder: (context, index) {
         final entry = entries[index];
         final Widget child = switch (entry) {
+          _OverviewEntry() => Row(
+            children: [
+              Expanded(
+                child: TextButton.icon(
+                  key: const ValueKey('history-toggle-totals'),
+                  style: TextButton.styleFrom(
+                    alignment: AlignmentDirectional.centerStart,
+                  ),
+                  onPressed: () => setState(() => _showTotals = !_showTotals),
+                  icon: Icon(
+                    _showTotals
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    semanticLabel: _showTotals ? 'إخفاء الملخص' : 'عرض الملخص',
+                  ),
+                  label: Text(
+                    caption,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: masked ? 'إظهار المبالغ' : 'إخفاء المبالغ',
+                icon: Icon(
+                  masked
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: settings == null
+                    ? null
+                    : () async {
+                        if (masked &&
+                            !await verifyDashboardFingerprint(context)) {
+                          return;
+                        }
+                        if (!mounted || !context.mounted) return;
+                        await ref
+                            .read(settingsControllerProvider.notifier)
+                            .updateMaskAmountsOnDashboard(!masked);
+                      },
+              ),
+            ],
+          ),
           _SummaryEntry(:final currency) => HistorySummaryStrip(
-            caption: currency == CurrencyEra.usd ? 'حركات الدولار' : caption,
+            caption: currency == CurrencyEra.usd ? 'دولار' : 'ليرة سورية',
             era: currency,
             incomeQirsh: currency == CurrencyEra.usd
                 ? result.usdIncome
@@ -306,17 +380,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 ? result.usdExpense
                 : result.expenseQirsh,
             masked: masked,
-            onToggleMask: settings == null
-                ? null
-                : () async {
-                    if (masked && !await verifyDashboardFingerprint(context)) {
-                      return;
-                    }
-                    if (!mounted || !context.mounted) return;
-                    await ref
-                        .read(settingsControllerProvider.notifier)
-                        .updateMaskAmountsOnDashboard(!masked);
-                  },
           ),
           _NoMatchEntry() => _buildNoMatch(context, filter),
           _DayEntry(:final day, :final count, :final nets) => HistoryDayHeader(
@@ -327,7 +390,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             masked: masked,
             onTap: () => DayDetailsScreen.show(context, day),
           ),
-          _TxEntry(:final tx) => _buildRow(context, model, tx),
+          _TxEntry(:final tx) => _buildRow(context, model, tx, masked),
         };
         return index < 12 ? FadeSlideIn(index: index, child: child) : child;
       },
@@ -372,6 +435,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     BuildContext context,
     LedgerReadModel model,
     FinancialTransaction tx,
+    bool masked,
   ) {
     final f = context.finance;
     final scheme = Theme.of(context).colorScheme;
@@ -408,6 +472,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         onDismissed: (_) => _delete(tx),
         child: HistoryTransactionTile(
           key: ValueKey('history-row-${tx.id}'),
+          masked: masked,
           tx: tx,
           model: model,
           onTap: () => TransactionDetailsScreen.show(context, tx.id),
@@ -484,6 +549,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
 sealed class _Entry {
   const _Entry();
+}
+
+class _OverviewEntry extends _Entry {
+  const _OverviewEntry();
 }
 
 class _SummaryEntry extends _Entry {

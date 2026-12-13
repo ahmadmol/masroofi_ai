@@ -57,7 +57,6 @@ class HistorySummaryStrip extends StatelessWidget {
     required this.incomeQirsh,
     required this.expenseQirsh,
     required this.masked,
-    this.onToggleMask,
     this.era = CurrencyEra.newEra,
   });
 
@@ -65,7 +64,6 @@ class HistorySummaryStrip extends StatelessWidget {
   final int incomeQirsh;
   final int expenseQirsh;
   final bool masked;
-  final VoidCallback? onToggleMask;
   final CurrencyEra era;
 
   @override
@@ -109,19 +107,6 @@ class HistorySummaryStrip extends StatelessWidget {
                   style: AppTypography.eyebrow.copyWith(color: f.textMuted),
                 ),
               ),
-              if (onToggleMask != null)
-                IconButton(
-                  onPressed: onToggleMask,
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 20,
-                  color: f.textMuted,
-                  tooltip: masked ? 'إظهار المبالغ' : 'إخفاء المبالغ',
-                  icon: Icon(
-                    masked
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded,
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: AppSpacing.s4),
@@ -278,20 +263,27 @@ class HistoryDayHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.s8),
-                Flexible(
-                  child: Text(
-                    HistoryDates.dayLabel(day),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isToday ? theme.colorScheme.primary : null,
-                    ),
+                Expanded(
+                  flex: 2,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          HistoryDates.dayLabel(day),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: isToday ? theme.colorScheme.primary : null,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.s6),
+                      AppStatusBadge(label: '$count', dense: true),
+                    ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.s6),
-                AppStatusBadge(label: '$count', dense: true),
-                const Spacer(),
+                const SizedBox(width: 8),
                 if (nets.isNotEmpty) ...[
                   Text(
                     'الصافي ',
@@ -299,7 +291,7 @@ class HistoryDayHeader extends StatelessWidget {
                       color: f.textFaint,
                     ),
                   ),
-                  Flexible(
+                  Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
@@ -351,11 +343,13 @@ class HistoryTransactionTile extends StatelessWidget {
   const HistoryTransactionTile({
     super.key,
     required this.tx,
+    required this.masked,
     required this.model,
     this.onTap,
   });
 
   final FinancialTransaction tx;
+  final bool masked;
   final LedgerReadModel model;
   final VoidCallback? onTap;
 
@@ -376,8 +370,12 @@ class HistoryTransactionTile extends StatelessWidget {
         ? '$account ← ${model.accounts[tx.toAccountId]?.name ?? 'حساب غير معروف'}'
         : account;
     final subtitle = [
-      if (note.isNotEmpty && category != null) category.name,
-      accountPath,
+      if (isTransfer)
+        accountPath
+      else if (note.isNotEmpty && category != null)
+        category.name
+      else
+        account,
       HistoryDates.time(tx.occurredAtUtc.toLocal()),
     ].join(' · ');
     final amountStyle = theme.textTheme.titleSmall?.copyWith(
@@ -489,7 +487,9 @@ class HistoryTransactionTile extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
-              child: amount,
+              child: masked
+                  ? const Text(_masked, semanticsLabel: 'المبلغ مخفي')
+                  : amount,
             ),
           ),
         ],
