@@ -1,3 +1,4 @@
+import java.util.Properties
 import com.google.gms.googleservices.GoogleServicesTask
 
 plugins {
@@ -8,6 +9,16 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Only mobile-safe public values are accepted. An unconfigured build stays offline.
+val cloudConfig = Properties().apply {
+    val config = rootProject.file("../.env.supabase")
+    if (config.isFile) config.inputStream().use { load(it) }
+}
+val cloudUrl = cloudConfig.getProperty("SUPABASE_URL", "")
+val cloudKey = cloudConfig.getProperty("SUPABASE_PUBLISHABLE_KEY", "")
+require(cloudUrl.isEmpty() || cloudUrl.matches(Regex("https://[a-z0-9]{20}[.]supabase[.]co")))
+require(cloudKey.isEmpty() || cloudKey.matches(Regex("sb_publishable_[a-zA-Z0-9_-]+")))
+
 android {
     namespace = "com.masroofi.masroofi_ai"
     compileSdk = flutter.compileSdkVersion
@@ -15,6 +26,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -37,10 +49,16 @@ android {
 
     flavorDimensions += "environment"
     productFlavors {
-        create("prod") { dimension = "environment" }
+        create("prod") {
+            dimension = "environment"
+            buildConfigField("String", "CLOUD_URL", "\"$cloudUrl\"")
+            buildConfigField("String", "CLOUD_KEY", "\"$cloudKey\"")
+        }
         create("qa") {
             dimension = "environment"
             applicationIdSuffix = ".qa"
+            buildConfigField("String", "CLOUD_URL", "\"\"")
+            buildConfigField("String", "CLOUD_KEY", "\"\"")
         }
     }
 
@@ -65,6 +83,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.10.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.compose.foundation:foundation:1.11.4")
     implementation("androidx.compose.animation:animation:1.11.4")

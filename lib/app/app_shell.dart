@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/design_system/components/app_navigation_bar.dart';
 import '../core/platform/home_entry_bridge.dart';
+import '../features/cloud_backup/cloud_screen.dart';
 import '../features/voice_capture/presentation/voice_capture_sheet.dart';
 import '../features/widgets_sync/home_widget_sync.dart';
 
@@ -22,18 +23,28 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
   StreamSubscription<String>? _actions;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final bridge = ref.read(homeEntryBridgeProvider);
     _actions = bridge.actions.listen(_handleAction);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final initial = await bridge.consumeInitialAction();
       if (initial != null) _handleAction(initial);
+      if (mounted) await CloudScreen.checkLink(context);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(CloudScreen.checkLink(context));
+    }
   }
 
   void _handleAction(String action) {
@@ -46,6 +57,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _actions?.cancel();
     super.dispose();
   }

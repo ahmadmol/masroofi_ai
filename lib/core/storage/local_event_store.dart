@@ -246,6 +246,23 @@ class LocalEventStore {
     });
   }
 
+  /// A worker must never run segment recovery or truncate a concurrent write.
+  Future<List<EventEnvelope>> readOnlySnapshot() async {
+    final file = _currentSegmentFile;
+    if (!await file.exists() && await File('${file.path}.bak').exists()) {
+      throw const StorageFailure('تعذّر نسخ السجل قبل استرداده محلياً');
+    }
+    final reader = LocalEventStore(
+      storageDir,
+      supportedEventTypes: supportedEventTypes,
+    );
+    try {
+      return await reader._loadAndVerifyEvents(source: file);
+    } finally {
+      await reader.dispose();
+    }
+  }
+
   /// قراءة واسترجاع جميع الأحداث بالترتيب
   Future<List<EventEnvelope>> readAll() async {
     return _synchronized(() async {
@@ -269,6 +286,7 @@ class LocalEventStore {
   Future<void> replaceAllEvents(
     List<EventEnvelope> newEvents, {
     bool recoverCorruptSegment = false,
+    List<EventEnvelope>? expectedCurrent,
   }) async {
     return _synchronized(() async {
       if (!_isInitialized) {
@@ -276,6 +294,19 @@ class LocalEventStore {
           await _initInternal();
         } on CorruptDataFailure {
           if (!recoverCorruptSegment) rethrow;
+        }
+      }
+
+      if (expectedCurrent != null) {
+        final current = await _readCurrentEvents();
+        if (current.length != expectedCurrent.length ||
+            current.asMap().entries.any(
+              (entry) =>
+                  entry.value.checksum != expectedCurrent[entry.key].checksum,
+            )) {
+          throw const StorageFailure(
+            'تغير السجل أثناء الاستعادة. أعد المحاولة.',
+          );
         }
       }
 

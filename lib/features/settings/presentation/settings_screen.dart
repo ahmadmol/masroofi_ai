@@ -13,6 +13,7 @@ import '../../../core/security/app_lock_controller.dart';
 import '../../../core/security/dashboard_visibility.dart';
 import '../../../core/storage/data_integrity_report.dart';
 import '../../../core/storage/local_event_store_provider.dart';
+import '../../cloud_backup/cloud_screen.dart';
 import '../../backup_restore/data/backup_restore_service.dart';
 import '../../backup_restore/presentation/backup_restore_sheets.dart';
 // (أُزيل تشخيص Whisper المحلي — الصوت يعمل الآن عبر Gemini/التعرف المباشر)
@@ -127,6 +128,10 @@ class SettingsScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
             children: [
+              if (appFlavor != 'qa') ...[
+                const CloudSettingsTile(),
+                const SizedBox(height: AppSpacing.s16),
+              ],
               AiVoiceSettingsSection(settings: settings),
               const SizedBox(height: AppSpacing.s24),
               // 1. المظهر
@@ -524,7 +529,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       title: const Text('بيان الخصوصية والسياسة'),
                       subtitle: const Text(
-                        'شفافية كاملة: لا سحابة، لا تتبع، لا خوادم خارجية',
+                        'التخزين المحلي والنسخ الاختياري وخصوصية الصوت',
                       ),
                       trailing: const Icon(Icons.chevron_left_rounded),
                       onTap: () => PrivacyStatementSheet.show(context),

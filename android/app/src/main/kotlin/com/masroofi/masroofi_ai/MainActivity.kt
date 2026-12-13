@@ -14,6 +14,7 @@ import android.provider.Settings
 import java.io.File
 
 class MainActivity : FlutterFragmentActivity() {
+    private var cloud: CloudBridge? = null
     private var diagnosticPlayer: MediaPlayer? = null
     private val documents = DocumentsChannel(this)
     private val homeEntry = HomeEntryChannel(this)
@@ -21,11 +22,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // قبل super.onCreate حتى يكون الإجراء المعلّق جاهزًا عند تهيئة المحرّك.
+        if (savedInstanceState == null) CloudBridge.receive(intent)
         homeEntry.onCreate(savedInstanceState, intent)
         super.onCreate(savedInstanceState)
     }
 
     override fun onNewIntent(intent: Intent) {
+        CloudBridge.receive(intent)
         super.onNewIntent(intent)
         setIntent(intent)
         homeEntry.onNewIntent(intent)
@@ -37,12 +40,15 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        cloud?.close()
+        cloud = null
         homeEntry.unregister()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        cloud = CloudBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         documents.register(flutterEngine.dartExecutor.binaryMessenger)
         homeEntry.register(flutterEngine.dartExecutor.binaryMessenger)
         fingerprint.register(flutterEngine.dartExecutor.binaryMessenger)

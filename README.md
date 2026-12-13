@@ -7,7 +7,7 @@
 > **Status** — Under active development.
 
 <p align="center">
-  <b>Flutter · Riverpod 3 · Gemini (free tier) · Android widget & Quick Settings tile · Local-only storage</b>
+  <b>Flutter · Riverpod 3 · Gemini (free tier) · Android widget & Quick Settings tile · Local storage & optional encrypted backup</b>
 </p>
 
 ---
@@ -25,7 +25,7 @@
 | 📊 **تقارير** | يومي / أسبوعي / شهري / سنوي، تقويم حراري للشهر، اضغط على أي يوم لتفاصيله، توزيع التصنيفات ومقارنة بالفترة السابقة. |
 | 👛 **أموالي** | الحسابات (كاش، محفظة إلكترونية…)، صافي الثروة والكاش، الديون والسلف (لي/علي وسلف العمل)، الميزانيات، **الجمعيات**، وإدارة التصنيفات. |
 | 🔔 **إشعارات** | إشعار فوري بكل مصروف/دخل/سحب مع الرصيد المتبقي، تنبيهات الميزانيات والديون، ودعم Firebase Cloud Messaging اختياري. |
-| 🔒 **خصوصية** | لا خوادم ولا حسابات. سجل أحداث محلي بسلامة SHA‑256، قفل PIN، نسخ احتياطي مشفّر، وتصدير CSV. |
+| 🔒 **خصوصية** | سجل أحداث محلي بسلامة SHA‑256، قفل PIN، نسخ محلية، و[نسخ سحابي مشفّر اختياري](docs/CLOUD_BACKUP.md) عبر Supabase. |
 
 ## 🎙️ كيف يعمل الصوت
 
@@ -75,7 +75,7 @@ lib/
 └─ features/
    ├─ voice_capture/    # GeminiClient, VoiceAnalysisService, LiveSpeechService, session controller, glass sheet
    ├─ dashboard/ transactions/ reports/ accounts/ debts/ budgets/ categories/ savings_circles/
-   └─ settings/ onboarding/ backup_restore/ widgets_sync/
+   └─ settings/ onboarding/ backup_restore/ cloud_backup/ widgets_sync/
 android/app/src/main/kotlin/…  # VoiceWidgetProvider, VoiceTileService, HomeEntryChannel
 ```
 
