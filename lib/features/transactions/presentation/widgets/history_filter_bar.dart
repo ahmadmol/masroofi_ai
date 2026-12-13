@@ -144,12 +144,11 @@ class HistoryFilterBar extends ConsumerWidget {
               label: 'عرض النتائج',
               onPressed: () => Navigator.of(context).pop(),
             ),
-            if (filter.isCustomized)
-              TextButton.icon(
-                onPressed: notifier.reset,
-                icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
-                label: const Text('مسح الكل'),
-              ),
+            TextButton.icon(
+              onPressed: filter.isCustomized ? notifier.reset : null,
+              icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+              label: const Text('مسح الكل'),
+            ),
           ],
         ),
       ),
@@ -331,9 +330,7 @@ class HistoryChip extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: fg,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w600,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),

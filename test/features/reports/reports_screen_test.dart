@@ -246,6 +246,41 @@ void main() {
         },
       );
     }
+    testWidgets(
+      'only the selected currency is empty and the other is reachable',
+      (tester) async {
+        await _pump(
+          tester,
+          _model(
+            transactions: {
+              'syp': _tx('syp', _now, 24000),
+              'usd': _tx(
+                'usd',
+                _now.subtract(const Duration(days: 1)),
+                1325,
+                accountId: 'usd',
+                era: CurrencyEra.usd,
+              ),
+            },
+          ),
+        );
+        await tester.tap(find.text(ReportPeriod.day.label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('report-USD')));
+        await tester.pumpAndSettle();
+        expect(find.text('لا حركات بالدولار في هذه الفترة'), findsOneWidget);
+        expect(find.text('يوم هادئ بلا حركات'), findsNothing);
+        final showOther = find.text('عرض حركات الليرة السورية');
+        await tester.ensureVisible(showOther);
+        await tester.pumpAndSettle();
+        await tester.tap(showOther);
+        await tester.pumpAndSettle();
+        expect(find.text('تفاصيل الليرة السورية'), findsOneWidget);
+        expect(find.text('لا حركات بالدولار في هذه الفترة'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('empty ledger shows a friendly empty state', (tester) async {
       await _pump(tester, _model());
       expect(find.text('التقارير المالية'), findsOneWidget);

@@ -148,29 +148,31 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 : () => setState(() => _anchor = today),
           ),
           const SizedBox(height: AppSpacing.s16),
-          KeyedSubtree(
-            key: contentKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                FadeSlideIn(
-                  child: ReportSummaryCard(
-                    report: report,
-                    display: display,
-                    comparisonLabel: _comparisonLabel(isCurrent),
-                    currencyOverview: dollars == null
-                        ? null
-                        : ReportCurrencyOverview(
-                            local: local,
-                            dollars: dollars,
-                            localEra: localEra,
-                            display: display,
-                            onSelect: (era) => setState(() => _currency = era),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.s20),
-                ..._periodSections(
+          FadeSlideIn(
+            child: ReportSummaryCard(
+              report: report,
+              display: display,
+              comparisonLabel: _comparisonLabel(isCurrent),
+              currencyOverview: dollars == null
+                  ? null
+                  : ReportCurrencyOverview(
+                      local: local,
+                      dollars: dollars,
+                      localEra: localEra,
+                      display: display,
+                      onSelect: (era) => setState(() => _currency = era),
+                    ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.s20),
+          if (report.isEmpty && dollars != null)
+            _currencyEmptyState(isUsd, isUsd ? local : dollars, localEra)
+          else
+            KeyedSubtree(
+              key: contentKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _periodSections(
                   context,
                   model,
                   report,
@@ -178,9 +180,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   today,
                   weekStartsOn,
                 ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -363,6 +364,27 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ],
         ];
     }
+  }
+
+  Widget _currencyEmptyState(
+    bool isUsd,
+    PeriodReport other,
+    CurrencyEra localEra,
+  ) {
+    final selectedName = isUsd ? 'بالدولار' : 'بالليرة السورية';
+    final otherName = isUsd ? 'الليرة السورية' : 'الدولار';
+    return AppEmptyState(
+      iconData: Icons.currency_exchange_rounded,
+      title: 'لا حركات $selectedName في هذه الفترة',
+      description: other.isEmpty
+          ? 'غيّر الفترة لعرض حركات أخرى.'
+          : 'توجد حركات بعملة أخرى. اختر صف $otherName لعرض تفاصيلها.',
+      actionLabel: other.isEmpty ? null : 'عرض حركات $otherName',
+      onActionPressed: other.isEmpty
+          ? null
+          : () =>
+                setState(() => _currency = isUsd ? localEra : CurrencyEra.usd),
+    );
   }
 
   Widget _emptyState() => switch (_period) {

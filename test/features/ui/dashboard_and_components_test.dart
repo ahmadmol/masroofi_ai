@@ -274,11 +274,17 @@ void main() {
       for (final key in ['period', 'category', 'account', 'source']) {
         expect(find.byKey(ValueKey('history-$key')), findsOneWidget);
       }
-      await tester.tap(find.byKey(const ValueKey('history-type-income')));
+      final incomeFilter = find.byKey(const ValueKey('history-type-income'));
+      final originalFilterCenter = tester.getCenter(incomeFilter);
+      final resultsCenter = tester.getCenter(find.text('عرض النتائج'));
+      await tester.tap(incomeFilter);
       await tester.pumpAndSettle();
+      expect(tester.getCenter(incomeFilter), originalFilterCenter);
+      expect(tester.getCenter(find.text('عرض النتائج')), resultsCenter);
       await tester.tap(find.text('عرض النتائج'));
       await tester.pumpAndSettle();
       expect(find.text('لا حركات مطابقة'), findsOneWidget);
+      final navigation = tester.element(find.byType(AppNavigationBar));
       await tester.tap(find.byKey(const ValueKey('history-add')));
       await tester.pumpAndSettle();
       expect(find.byType(TransactionEditorScreen), findsOneWidget);
@@ -291,9 +297,10 @@ void main() {
         TransactionType.income,
       );
       expect(find.byType(AppNavigationBar), findsNothing);
+      expect(navigation.mounted, isTrue);
       await tester.tap(find.byTooltip('إغلاق'));
       await tester.pumpAndSettle();
-      expect(find.byType(AppNavigationBar), findsOneWidget);
+      expect(tester.element(find.byType(AppNavigationBar)), same(navigation));
 
       await tester.tap(find.byKey(const ValueKey('history-filters')));
       await tester.pumpAndSettle();

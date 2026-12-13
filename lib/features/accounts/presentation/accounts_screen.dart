@@ -963,7 +963,9 @@ class _AccountCard extends StatelessWidget {
           ] else if (balance == null) ...[
             const SizedBox(height: AppSpacing.s8),
             Text(
-              'حدّد الرصيد الافتتاحي ليدخل الحساب بصافي ثروتك',
+              account.currencyCode == 'USD'
+                  ? 'حدّد الرصيد الافتتاحي لعرض رصيد الحساب بالدولار'
+                  : 'حدّد الرصيد الافتتاحي ليدخل الحساب بصافي ثروتك',
               style: theme.textTheme.labelSmall?.copyWith(color: f.warning),
             ),
           ],

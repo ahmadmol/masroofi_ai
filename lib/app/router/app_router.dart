@@ -96,11 +96,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       end: index == shell.currentIndex ? 1 : 0,
                     ),
                     duration: index == shell.currentIndex
-                        ? AppMotion.of(context, AppMotion.normal)
+                        ? AppMotion.of(context, AppMotion.fast)
                         : Duration.zero,
                     curve: AppMotion.curveEnter,
-                    builder: (context, value, child) =>
-                        Opacity(opacity: value, child: child),
+                    builder: (context, value, child) => Transform.translate(
+                      offset: Offset(0, 5 * (1 - value)),
+                      child: child,
+                    ),
                     child: ExcludeFocus(
                       excluding: index != shell.currentIndex,
                       child: navigator,

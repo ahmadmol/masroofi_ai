@@ -57,18 +57,21 @@ class _AppShellState extends ConsumerState<AppShell> {
     final showNavigation = ModalRoute.isCurrentOf(context) ?? true;
     return Scaffold(
       body: shell,
-      bottomNavigationBar: showNavigation
-          ? AppNavigationBar(
-              currentIndex: shell.currentIndex,
-              onTabSelected: (index) => shell.goBranch(
-                index,
-                initialLocation: index == shell.currentIndex,
-              ),
-              onVoiceTap: () => showVoiceCaptureSheet(context),
-              onVoiceLongPress: () =>
-                  showVoiceCaptureSheet(context, startWithText: true),
-            )
-          : null,
+      // Keep the Compose platform view alive while a root sheet covers it.
+      bottomNavigationBar: Visibility(
+        visible: showNavigation,
+        maintainState: true,
+        child: AppNavigationBar(
+          currentIndex: shell.currentIndex,
+          onTabSelected: (index) => shell.goBranch(
+            index,
+            initialLocation: index == shell.currentIndex,
+          ),
+          onVoiceTap: () => showVoiceCaptureSheet(context),
+          onVoiceLongPress: () =>
+              showVoiceCaptureSheet(context, startWithText: true),
+        ),
+      ),
     );
   }
 }

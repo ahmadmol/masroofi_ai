@@ -87,6 +87,7 @@ class AppButton extends StatelessWidget {
         foregroundColor ??
         switch (_variant) {
           _AppButtonVariant.filled => AppColors.onMint,
+          _AppButtonVariant.tonal => theme.colorScheme.onSecondaryContainer,
           _AppButtonVariant.danger => theme.colorScheme.onError,
           _ => null,
         };
@@ -152,8 +153,9 @@ class AppButton extends StatelessWidget {
         button = FilledButton.tonal(
           onPressed: isEnabled ? onPressed : null,
           style: FilledButton.styleFrom(
-            backgroundColor: backgroundColor,
-            foregroundColor: foregroundColor,
+            backgroundColor:
+                backgroundColor ?? theme.colorScheme.secondaryContainer,
+            foregroundColor: foreground,
             minimumSize: Size(isFullWidth ? double.infinity : 64, height),
             shape: shape,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.s20),

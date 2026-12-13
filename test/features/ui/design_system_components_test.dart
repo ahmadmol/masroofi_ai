@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:masroofi_ai/app/theme/app_theme.dart';
 import 'package:masroofi_ai/core/design_system/components/amount_text.dart';
 import 'package:masroofi_ai/core/design_system/components/app_balance_card.dart';
 import 'package:masroofi_ai/core/design_system/components/app_buttons.dart';
@@ -13,6 +14,36 @@ import 'package:masroofi_ai/core/money/currency_era.dart';
 import 'package:masroofi_ai/core/money/money_amount.dart';
 
 void main() {
+  testWidgets('tonal button text and background keep contrast in both themes', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: AppButton.tonal(label: 'أضف الأداة', onPressed: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      final background = button.style!.backgroundColor!.resolve({})!;
+      final foreground = tester
+          .widget<Text>(find.text('أضف الأداة'))
+          .style!
+          .color!;
+      final luminances = [
+        background.computeLuminance(),
+        foreground.computeLuminance(),
+      ]..sort();
+      expect(
+        (luminances.last + .05) / (luminances.first + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
+
   testWidgets('monthly cash flow title fits RTL cards at larger text sizes', (
     tester,
   ) async {

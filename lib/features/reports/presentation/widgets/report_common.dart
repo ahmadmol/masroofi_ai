@@ -158,64 +158,67 @@ class PeriodSegmentedControl extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.outlineVariant),
         boxShadow: f.cardShadow,
       ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedAlign(
-              duration: AppMotion.of(context, AppMotion.normal),
-              curve: AppMotion.curveEnter,
-              alignment: AlignmentDirectional(
-                -1 + 2 * value.index / (ReportPeriod.values.length - 1),
-                0,
-              ),
-              child: FractionallySizedBox(
-                widthFactor: 1 / ReportPeriod.values.length,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    borderRadius: AppRadius.brPill,
+      child: TweenAnimationBuilder<double>(
+        duration: AppMotion.of(context, AppMotion.normal),
+        curve: AppMotion.curveEnter,
+        tween: Tween(end: value.index.toDouble()),
+        builder: (context, position, _) => Stack(
+          children: [
+            Positioned.fill(
+              child: Align(
+                alignment: AlignmentDirectional(
+                  -1 + 2 * position / (ReportPeriod.values.length - 1),
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / ReportPeriod.values.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: AppRadius.brPill,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Row(
-            children: [
-              for (final p in ReportPeriod.values)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: p == value,
-                    child: InkWell(
-                      borderRadius: AppRadius.brPill,
-                      onTap: () => onChanged(p),
-                      child: Container(
-                        alignment: Alignment.center,
-                        constraints: const BoxConstraints(minHeight: 46),
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: AnimatedDefaultTextStyle(
-                            duration: AppMotion.of(context, AppMotion.fast),
-                            style: theme.textTheme.labelLarge!.copyWith(
-                              color: p == value
-                                  ? theme.colorScheme.onPrimary
-                                  : f.textMuted,
-                              fontWeight: p == value
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+            Row(
+              children: [
+                for (final p in ReportPeriod.values)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: p == value,
+                      child: InkWell(
+                        borderRadius: AppRadius.brPill,
+                        onTap: () => onChanged(p),
+                        child: Container(
+                          alignment: Alignment.center,
+                          constraints: const BoxConstraints(minHeight: 46),
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              p.label,
+                              maxLines: 1,
+                              style: theme.textTheme.labelLarge!.copyWith(
+                                color: position.round() == p.index
+                                    ? theme.colorScheme.onPrimary
+                                    : f.textMuted,
+                                fontWeight: p == value
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
                             ),
-                            child: Text(p.label, maxLines: 1),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
